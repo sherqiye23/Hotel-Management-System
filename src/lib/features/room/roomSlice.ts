@@ -8,18 +8,34 @@ type SavedRating = {
     createdAt: string;
 };
 
+const roomsBaseQuery = fetchBaseQuery({
+    baseUrl: "/api/room/",
+    prepareHeaders: (headers) => {
+        const token = typeof window === "undefined" ? null : localStorage.getItem("accessToken");
+        if (token) {
+            headers.set("Authorization", `Bearer ${token}`);
+        }
+        return headers;
+    },
+});
+const userBaseQuery = fetchBaseQuery({ baseUrl: "/api/user/" });
+const roomManagementMutations = new Set(["postRoom", "patchRoom", "softDeleteRoom"]);
+
 export const roomsApi = createApi({
     reducerPath: "roomsApi",
-    baseQuery: fetchBaseQuery({
-        baseUrl: "/api/room/",
-        prepareHeaders: (headers) => {
-            const token = localStorage.getItem("accessToken");
-            if (token) {
-                headers.set("Authorization", `Bearer ${token}`);
-            }
-            return headers;
-        },
-    }),
+    baseQuery: async (...params: Parameters<typeof roomsBaseQuery>) => {
+        const [, api, options] = params;
+        const result = await roomsBaseQuery(...params);
+        if (result.error?.status !== 401 || !roomManagementMutations.has(api.endpoint)) {
+            return result;
+        }
+
+        const refresh = await userBaseQuery({ url: "post/refresh-token", method: "POST" }, api, options);
+        if (refresh.error) {
+            return { error: { status: 401, data: { message: "Your session has expired. Sign in again." } } };
+        }
+        return roomsBaseQuery(...params);
+    },
     tagTypes: ['Room'],
     endpoints: (builder) => ({
         // get requests
@@ -40,13 +56,13 @@ export const roomsApi = createApi({
             providesTags: ['Room'],
         }),
         // post requests
-        postRoom: builder.mutation({
+        postRoom: builder.mutation<{ message: string }, FormData>({
             query: (newRoom) => ({
                 url: 'post',
                 method: 'POST',
                 body: newRoom,
-                headers: { 'Content-Type': 'multipart/form-data' }
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['Room'],
         }),
         // patch requests
         rateRoom: builder.mutation<{ message: SavedRating } | { newRating: SavedRating }, { id: string; ratingBody: { value: number } }>({
@@ -58,13 +74,13 @@ export const roomsApi = createApi({
             }),
             invalidatesTags: (_result, error) => error ? [] : ['Room'],
         }),
-        patchRoom: builder.mutation({
+        patchRoom: builder.mutation<{ message: string }, { id: string; patchBody: FormData }>({
             query: ({ id, patchBody }) => ({
                 url: `patch/${id}`,
                 method: 'PATCH',
                 body: patchBody,
-                headers: { 'Content-Type': 'multipart/form-data' }
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['Room'],
         }),
         // delete requests
         deleteRoom: builder.mutation({
@@ -74,16 +90,16 @@ export const roomsApi = createApi({
             }),
             invalidatesTags: ['Room'],
         }),
-        softDeleteRoom: builder.mutation({
+        softDeleteRoom: builder.mutation<{ message: string }, string>({
             query: (id) => ({
                 url: `softdelete/${id}`,
                 method: 'DELETE',
             }),
-            invalidatesTags: ['Room'],
+            invalidatesTags: (_result, error) => error ? [] : ['Room'],
         }),
     }),
 });
 
 export const {
-    useGetAllRoomsQuery, useGetAllSoftDeletedRoomsQuery, useGetByIdRoomQuery, useGetBySlugRoomQuery, usePostRoomMutation, useRateRoomMutation, useDeleteRoomMutation, useSoftDeleteRoomMutation
+    useGetAllRoomsQuery, useGetAllSoftDeletedRoomsQuery, useGetByIdRoomQuery, useGetBySlugRoomQuery, usePostRoomMutation, usePatchRoomMutation, useRateRoomMutation, useDeleteRoomMutation, useSoftDeleteRoomMutation
 } = roomsApi;

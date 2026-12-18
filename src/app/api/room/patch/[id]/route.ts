@@ -7,16 +7,18 @@ import { verifyAdmin } from "@/src/utils/verifyAdmin";
 import { uploadImageToCloudinary } from "@/src/utils/uploadImageToCloudinary";
 import { deleteImageFromCloudinary } from "@/src/utils/deleteImageFromCloudinary";
 import { Context } from "@/src/types/contextTypes";
+import { ValidationError } from "yup";
 
 export async function PATCH(request: NextRequest, context: Context) {
+    const uploadedImageUrls: string[] = [];
+    let persisted = false;
     try {
+        const adminCheck = await verifyAdmin();
+        if (adminCheck instanceof NextResponse) return adminCheck;
+
         const reqBodyRoomId = await context.params;
         const validatedDataRoomId = await roomIdSchema.validate(reqBodyRoomId, { abortEarly: false });
         const { id: roomId } = validatedDataRoomId;
-
-        // admin check
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
 
         // room check
         if (!mongoose.Types.ObjectId.isValid(roomId)) {
@@ -44,38 +46,40 @@ export async function PATCH(request: NextRequest, context: Context) {
         const validatedData = await patchRoomSchema.validate(data, { abortEarly: false });
         const { name, description, images, pricePerNight } = validatedData;
 
-        const oldImages = room.images;
-        let finalImages = [...oldImages];
+        const oldImages: string[] = [...room.images];
+        const finalImages = [...oldImages];
+        const replacements = images
+            .map((image, index) => ({ image, index }))
+            .filter((entry): entry is { image: File; index: number } => entry.image instanceof File);
 
-        // images update
-        for (let i = 0; i < images.length; i++) {
-            const img = images[i];
-
-            if (!(img instanceof File)) continue;
-
-            if (img instanceof File) {
-                // old images delete
-                const oldImg = finalImages[i];
-                if (oldImg) {
-                    await deleteImageFromCloudinary(oldImg);
-                }
-                // new images download
-                const shortUrl = await uploadImageToCloudinary(img);
-                finalImages[i] = shortUrl;
+        let availableSlots = oldImages.length;
+        for (const { index } of replacements) {
+            if (index > availableSlots) {
+                return NextResponse.json({ message: "Add photos in order without leaving empty slots." }, { status: 400 });
             }
+            availableSlots = Math.max(availableSlots, index + 1);
         }
 
-        // room update
-        room.name = name;
-        room.description = description;
-        room.pricePerNight = pricePerNight;
-        room.images = finalImages;
-
-        if (name !== room.name) {
-            room.slug = name.toLowerCase().replace(/\s+/g, "-");
+        for (const { image, index } of replacements) {
+            const url = await uploadImageToCloudinary(image);
+            uploadedImageUrls.push(url);
+            finalImages[index] = url;
         }
 
-        const updatedRoom = await room.save();
+        const updatesPhotos = replacements.length > 0;
+        const updatedRoom = await Room.findOneAndUpdate(
+            { _id: roomId, ...(updatesPhotos ? { images: oldImages } : {}) },
+            { $set: { name, description, pricePerNight, ...(updatesPhotos ? { images: finalImages } : {}) } },
+            { new: true, runValidators: true }
+        );
+        if (!updatedRoom) {
+            await Promise.all(uploadedImageUrls.map(deleteImageFromCloudinary));
+            return NextResponse.json({ message: "This room changed while you were editing. Refresh and try again." }, { status: 409 });
+        }
+        persisted = true;
+
+        const replacedImages = [...new Set(oldImages.filter((image) => !finalImages.includes(image)))];
+        await Promise.all(replacedImages.map(deleteImageFromCloudinary));
 
         return NextResponse.json(
             {
@@ -86,6 +90,12 @@ export async function PATCH(request: NextRequest, context: Context) {
             { status: 200 }
         );
     } catch (error) {
+        if (!persisted) {
+            await Promise.all(uploadedImageUrls.map(deleteImageFromCloudinary));
+        }
+        if (error instanceof ValidationError) {
+            return NextResponse.json({ message: error.errors.join(", ") }, { status: 400 });
+        }
         return handleError(error);
     }
 }

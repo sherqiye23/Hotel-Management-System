@@ -8,27 +8,17 @@ import Loader from "../../Loader";
 import { cloudinaryUrl } from "@/src/lib/urls";
 import { ReservationCalendar } from "./ReservationCalendar";
 import toast from "react-hot-toast";
-import { IReservation } from "@/src/types/modelTypes";
-import { addDays } from "date-fns";
-import { usePostReservationMutation } from "@/src/lib/features/reservation/reservationSlice";
+import { usePostReservationMutation, type RoomHold } from "@/src/lib/features/reservation/reservationSlice";
 import { handleFormError } from "@/src/utils/handleFormError";
 import { FetchBaseQueryError } from "@reduxjs/toolkit/query";
-import { ResData } from "@/src/app/(main)/rooms/[roomname]/page";
 import { useMyContext } from "@/src/context/UserInfoContext";
 
 type Props = {
-  setReservationData: React.Dispatch<React.SetStateAction<ResData>>;
-  setShowPayment: React.Dispatch<React.SetStateAction<boolean>>;
+  onHold: (hold: RoomHold) => void;
+  onResume?: () => void;
 };
 
-const formatDate = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-export default function RoomDetail({ setShowPayment, setReservationData }: Props) {
+export default function RoomDetail({ onHold, onResume }: Props) {
   const [open, setOpen] = useState<boolean>(false);
   const { userInfo, setUserInfo } = useMyContext();
   const { roomname } = useParams();
@@ -38,9 +28,10 @@ export default function RoomDetail({ setShowPayment, setReservationData }: Props
     data: room,
     isLoading,
     isError,
-  } = useGetBySlugRoomQuery(`${roomname}`);
+    refetch,
+  } = useGetBySlugRoomQuery(`${roomname}`, { pollingInterval: open ? 15_000 : 0, refetchOnMountOrArgChange: true });
 
-  const [postReservation] = usePostReservationMutation()
+  const [postReservation, { isLoading: isHolding }] = usePostReservationMutation();
   const [rateRoom] = useRateRoomMutation()
 
   const [hoveredStar, setHoveredStar] = useState<number | null>(null);
@@ -97,46 +88,18 @@ export default function RoomDetail({ setShowPayment, setReservationData }: Props
   // stars
   const stars = Array.from({ length: 5 }, (_, i) => i + 1);
 
-  // reservation
-  const reservations = room.reservations as unknown as IReservation[];
-
-  const bookedDates: Date[] = [];
-
-  reservations.forEach((res) => {
-    if (res.status === "cancelled") return;
-    const start = new Date(res.startReservedTime);
-    const end = new Date(res.endReservedTime);
-
-    for (let d = start; d <= end; d = addDays(d, 1)) {
-      bookedDates.push(d);
-    }
-  });
-  const bookedDatesStrings: string[] = bookedDates.map(
-    (d) => d.toISOString().split("T")[0]
-  );
-
-  const handleReservationConfirm = async (startDate: Date, endDate: Date) => {
-    const checkIn = formatDate(startDate);
-    const checkOut = formatDate(endDate);
-    const resData = {
-      roomId: room.id,
-      startReservedTime: checkIn,
-      endReservedTime: checkOut,
-    };
+  const handleReservationConfirm = async (startReservedTime: string, endReservedTime: string) => {
     try {
-      const response = await postReservation(resData).unwrap();
-      toast.success(`Success! Booking confirmed from ${checkIn} to ${checkOut}.`);
-      setReservationData({
-        depositPaid: response.depositPaid,
-        reservationId: response.reservationId,
-      });
-      setShowPayment(true);
-    } catch (error: unknown) {
-      const err = error as FetchBaseQueryError;
-      if ("status" in err && err.status === 401) {
+      const hold = await postReservation({ roomId: room.id, startReservedTime, endReservedTime }).unwrap();
+      toast.success("Dates held for 15 minutes.");
+      onHold(hold);
+    } catch (error) {
+      const status = (error as FetchBaseQueryError | undefined)?.status;
+      if (status === 401) {
         router.push("/login");
         return;
       }
+      if (status === 409) void refetch();
       handleFormError(error);
     }
   };
@@ -228,23 +191,28 @@ export default function RoomDetail({ setShowPayment, setReservationData }: Props
 
         <button
           className="cursor-pointer mt-6 w-full bg-(--element-bg) hover:bg-(--element-bg-hover) text-white py-2 rounded-lg transition"
-          onClick={() => setOpen(true)}
+          onClick={onResume ?? (() => { setOpen(true); void refetch(); })}
         >
-          Reserve Now
+          {onResume ? "Resume deposit payment" : "Reserve Now"}
         </button>
 
         {open && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="bg-white rounded-lg shadow-lg w-11/12 max-w-md p-6 relative">
+          <div className="fixed inset-0 z-110 flex items-center justify-center bg-black/50">
+            <div role="dialog" aria-modal="true" aria-labelledby="reservation-calendar-title" className="relative max-h-[92vh] w-11/12 max-w-md overflow-auto rounded-lg bg-white p-5 shadow-lg">
               <button
+                type="button"
+                aria-label="Close calendar"
+                disabled={isHolding}
                 onClick={() => setOpen(false)}
-                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl font-bold cursor-pointer"
+                className="mb-1 ml-auto block px-2 text-xl font-bold text-gray-600 hover:text-gray-900"
               >
                 ×
               </button>
               <ReservationCalendar
                 onReservationConfirm={handleReservationConfirm}
-                reservedRooms={bookedDatesStrings as string[]}
+                earliestCheckIn={room.earliestCheckIn}
+                unavailable={room.reservations}
+                isSubmitting={isHolding}
               />
             </div>
           </div>

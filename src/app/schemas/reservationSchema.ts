@@ -1,33 +1,13 @@
-import * as Yup from 'yup';
+import * as Yup from "yup";
 
-// id
-export const reservationIdSchema = Yup.object({
-    id: Yup.string()
-        .required('Reservation ID is required'),
-});
-export const schemaReservationId = Yup.string().required("reservationId is required");
+const objectId = Yup.string().matches(/^[a-f\d]{24}$/i, "Invalid ID").required("ID is required");
+const date = Yup.string().matches(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)").required();
 
-// post
+export const reservationIdSchema = Yup.object({ id: objectId });
+export const paymentReservationSchema = Yup.object({ reservationId: objectId });
+
 export const newReservationSchema = Yup.object({
-    startReservedTime: Yup.string()
-        .matches(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)")
-        .required("Start date is required"),
-
-    endReservedTime: Yup.string()
-        .matches(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)")
-        .required("End date is required"),
+    roomId: objectId,
+    startReservedTime: date,
+    endReservedTime: date,
 });
-
-// payment
-export const paymentReservationSchema = Yup.object({
-    totalPrice: Yup.number()
-        .min(0, "Total price cannot be negative")
-        .required("Total price is required"),
-});
-
-export const statusConfirmedMailSchema = Yup.object({
-    email: Yup.string()
-        .trim()
-        .email('Invalid email address')
-        .required('Email is required'),
-})

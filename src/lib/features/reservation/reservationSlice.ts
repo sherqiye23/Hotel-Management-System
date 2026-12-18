@@ -1,68 +1,52 @@
-import { IReservation } from "@/src/types/modelTypes";
+import type { IReservation, ReservationPaymentStatus } from "@/src/types/modelTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+
+export type RoomHold = { reservationId: string; depositPaid: number; expiresAt: string };
+
+const baseQuery = fetchBaseQuery({ baseUrl: "/api/" });
+const sessionEndpoints = new Set(["postReservation", "createPaymentIntent", "getByIdReservation"]);
 
 export const reservationApi = createApi({
     reducerPath: "reservationApi",
-    baseQuery: fetchBaseQuery({
-        baseUrl: "/api/reservation/",
-        prepareHeaders: (headers) => {
-            const token = localStorage.getItem("accessToken");
-            if (token) {
-                headers.set("Authorization", `Bearer ${token}`);
-            }
-            return headers;
-        },
-    }),
-    tagTypes: ['Reservation'],
+    baseQuery: async (...params: Parameters<typeof baseQuery>) => {
+        const [, api, options] = params;
+        const result = await baseQuery(...params);
+        if (result.error?.status !== 401 || !sessionEndpoints.has(api.endpoint)) return result;
+        const refresh = await baseQuery({ url: "user/post/refresh-token", method: "POST" }, api, options);
+        return refresh.error ? result : baseQuery(...params);
+    },
+    tagTypes: ["Reservation"],
     endpoints: (builder) => ({
-        // get requests
         getAllReservation: builder.query<IReservation[], void>({
-            query: () => "get/getall",
-            providesTags: ['Reservation'],
+            query: () => "reservation/get/getall",
+            providesTags: ["Reservation"],
         }),
         getAllSoftDeletedReservation: builder.query<IReservation[], void>({
-            query: () => "get/getallsoftdeleted",
-            providesTags: ['Reservation'],
+            query: () => "reservation/get/getallsoftdeleted",
+            providesTags: ["Reservation"],
         }),
-        getByIdReservation: builder.query<IReservation, void>({
-            query: (id) => `get/getbyid/${id}`,
-            providesTags: ['Reservation'],
+        getByIdReservation: builder.query<ReservationPaymentStatus, string>({
+            query: (id) => "reservation/get/getbyid/" + id,
+            providesTags: ["Reservation"],
         }),
-        // post requests
-        postReservation: builder.mutation({
-            query: (newReservation) => ({
-                url: 'post',
-                method: 'POST',
-                body: newReservation,
-                headers: { 'Content-Type': 'application/json' }
-            }),
+        postReservation: builder.mutation<RoomHold, { roomId: string; startReservedTime: string; endReservedTime: string }>({
+            query: (body) => ({ url: "reservation/post", method: "POST", body }),
         }),
-        confirmReservation: builder.mutation({
-            query: ({ id, confirmBody }) => ({
-                url: `post/confirm/${id}`,
-                method: 'POST',
-                body: { email: confirmBody },
-                headers: { 'Content-Type': 'application/json' }
-            }),
+        createPaymentIntent: builder.mutation<{ clientSecret: string; depositPaid: number; expiresAt: string }, string>({
+            query: (reservationId) => ({ url: "create-payment-intent", method: "POST", body: { reservationId } }),
         }),
-        // delete requests
-        deleteReservation: builder.mutation({
-            query: (id) => ({
-                url: `delete/${id}`,
-                method: 'DELETE',
-            }),
-            invalidatesTags: ['Reservation'],
+        deleteReservation: builder.mutation<{ message: string }, string>({
+            query: (id) => ({ url: "reservation/delete/" + id, method: "DELETE" }),
+            invalidatesTags: ["Reservation"],
         }),
-        softDeleteReservation: builder.mutation({
-            query: (id) => ({
-                url: `softdelete/${id}`,
-                method: 'DELETE',
-            }),
-            invalidatesTags: ['Reservation'],
+        softDeleteReservation: builder.mutation<{ message: string }, string>({
+            query: (id) => ({ url: "reservation/softdelete/" + id, method: "DELETE" }),
+            invalidatesTags: ["Reservation"],
         }),
     }),
 });
 
 export const {
-    useGetAllReservationQuery, useGetAllSoftDeletedReservationQuery, useGetByIdReservationQuery, usePostReservationMutation, useConfirmReservationMutation, useDeleteReservationMutation, useSoftDeleteReservationMutation
+    useGetAllReservationQuery, useGetAllSoftDeletedReservationQuery, useGetByIdReservationQuery,
+    usePostReservationMutation, useCreatePaymentIntentMutation, useDeleteReservationMutation, useSoftDeleteReservationMutation,
 } = reservationApi;

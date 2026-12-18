@@ -1,29 +1,32 @@
+import { NextRequest, NextResponse } from "next/server";
+import { ValidationError } from "yup";
 import { reservationIdSchema } from "@/src/app/schemas/reservationSchema";
+import { connect } from "@/src/dbConfig/dbConfig";
 import Reservation from "@/src/models/reservationModel";
-import { Context } from "@/src/types/contextTypes";
+import type { Context } from "@/src/types/contextTypes";
 import { handleError } from "@/src/utils/errorHandler";
 import { verifyAdmin } from "@/src/utils/verifyAdmin";
-import { NextRequest, NextResponse } from "next/server";
 
-export async function DELETE(
-    request: NextRequest,
-    context: Context
-) {
+export async function DELETE(_request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await reservationIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
-
-        const deletedReservation = await Reservation.findById(id)
-        if (!deletedReservation) {
-            return NextResponse.json({ message: "Reservation is not found" }, { status: 404 });
+        const { id } = await reservationIdSchema.validate(await context.params);
+        await connect();
+        const deleted = await Reservation.findOneAndDelete({
+            _id: id, status: { $ne: "confirmed" },
+            paymentStartedAt: { $exists: false }, stripePaymentIntentId: { $exists: false },
+        });
+        if (!deleted) {
+            const exists = await Reservation.exists({ _id: id });
+            return NextResponse.json({
+                message: exists ? "Reservations with payment activity cannot be deleted." : "Reservation not found.",
+            }, { status: exists ? 409 : 404 });
         }
-        await Reservation.findByIdAndDelete(id);
-        return NextResponse.json({ message: `Reservation deleted` }, { status: 200 });
-    } catch (error: unknown) {
-        return handleError(error)
+        return NextResponse.json({ message: "Reservation deleted." });
+    } catch (error) {
+        if (error instanceof ValidationError) return NextResponse.json({ message: "Invalid reservation ID." }, { status: 400 });
+        return handleError(error);
     }
 }

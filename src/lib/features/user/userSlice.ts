@@ -1,29 +1,52 @@
-import { IUser, IUserProfile } from "@/src/types/modelTypes";
 import { LoginRequest, LoginResponse, messageResponse, RegisterRequest } from "@/src/types/rtkSlicesTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import { skipToken } from "@reduxjs/toolkit/query";
+
+export type AdminUser = {
+    _id: string;
+    firstname: string;
+    lastname: string;
+    email: string;
+    isAdmin: boolean;
+    createdAt?: string;
+};
+
+type AdminUserDetails = Omit<AdminUser, "_id"> & {
+    id: string;
+    reservedRooms: unknown[];
+    ratings: unknown[];
+};
+
+const usersBaseQuery = fetchBaseQuery({
+    baseUrl: "/api/user/",
+    prepareHeaders: (headers) => {
+        const token = typeof window === "undefined" ? null : localStorage.getItem("accessToken");
+        if (token) headers.set("Authorization", `Bearer ${token}`);
+        return headers;
+    },
+});
+const adminEndpoints = new Set(["getAllUsers", "getByIdUser", "updateRole"]);
 
 export const usersApi = createApi({
     reducerPath: "usersApi",
-    baseQuery: fetchBaseQuery({
-        baseUrl: "/api/user/",
-        prepareHeaders: (headers) => {
-            const token = localStorage.getItem("accessToken");
-            if (token) {
-                headers.set("Authorization", `Bearer ${token}`);
-            }
-            return headers;
-        },
-    }),
+    baseQuery: async (...params: Parameters<typeof usersBaseQuery>) => {
+        const [, api, options] = params;
+        const result = await usersBaseQuery(...params);
+        if (result.error?.status !== 401 || !adminEndpoints.has(api.endpoint)) return result;
+        const refresh = await usersBaseQuery({ url: "post/refresh-token", method: "POST" }, api, options);
+        return refresh.error ? result : usersBaseQuery(...params);
+    },
     tagTypes: ['User'],
     endpoints: (builder) => ({
         // get requests
-        getAllUsers: builder.query<IUser[], void>({
+        getAllUsers: builder.query<AdminUser[], void>({
             query: () => "get/getall",
             providesTags: ['User'],
+            keepUnusedDataFor: 0,
         }),
-        getByIdUser: builder.query({
+        getByIdUser: builder.query<AdminUserDetails, string>({
             query: (id) => `get/getbyid/${id}`,
+            providesTags: ['User'],
+            keepUnusedDataFor: 0,
         }),
         // post requests
         loginUser: builder.mutation<LoginResponse, LoginRequest>({
@@ -81,11 +104,13 @@ export const usersApi = createApi({
             }),
             invalidatesTags: ['User'],
         }),
-        updateRole: builder.mutation({
-            query: (id) => ({
+        updateRole: builder.mutation<AdminUser, { id: string; isAdmin: boolean }>({
+            query: ({ id, isAdmin }) => ({
                 url: `patch/role/${id}`,
-                method: 'PATCH'
+                method: 'PATCH',
+                body: { isAdmin },
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['User'],
         }),
         // delete requests
         deleteUser: builder.mutation({

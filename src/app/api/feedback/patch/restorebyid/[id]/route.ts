@@ -1,34 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import Feedback from "@/src/models/feedbackModel";
-import { feedbackIdSchema } from "@/src/app/schemas/feedbackSchemas";
 import { verifyAdmin } from "@/src/utils/verifyAdmin";
 import { handleError } from "@/src/utils/errorHandler";
-import { Context } from "@/src/types/contextTypes";
+import { Types } from "mongoose";
+import type { Context } from "@/src/types/contextTypes";
 
-export async function PATCH(
-    request: NextRequest,
-    context: Context
-) {
+export async function PATCH(_request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await feedbackIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
-
-        const restoreFeedback = await Feedback.findById(id)
-        if (!restoreFeedback) {
-            return NextResponse.json({ message: "Feedback is not found" }, { status: 404 });
-        }
-        if (!restoreFeedback.isSoftDeleted) {
-            return NextResponse.json({ message: "Feedback already restored" }, { status: 400 });
+        const { id } = await context.params;
+        if (!Types.ObjectId.isValid(id)) {
+            return NextResponse.json({ message: "Invalid feedback ID." }, { status: 400 });
         }
 
-        restoreFeedback.isSoftDeleted = false;
-        await restoreFeedback.save();
-        return NextResponse.json({ message: `Feedback restored` }, { status: 200 });
-    } catch (error: unknown) {
-        return handleError(error)
+        const result = await Feedback.updateOne({ _id: id }, { $set: { isSoftDeleted: false } });
+        if (!result.matchedCount) {
+            return NextResponse.json({ message: "Feedback not found." }, { status: 404 });
+        }
+
+        return NextResponse.json({ message: "Feedback restored." });
+    } catch (error) {
+        return handleError(error);
     }
 }

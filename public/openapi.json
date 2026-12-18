@@ -10,10 +10,59 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Get all users",
+                "summary": "List users for administrators",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "List of users"
+                        "description": "User list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "_id": {
+                                                "type": "string"
+                                            },
+                                            "firstname": {
+                                                "type": "string"
+                                            },
+                                            "lastname": {
+                                                "type": "string"
+                                            },
+                                            "email": {
+                                                "type": "string"
+                                            },
+                                            "isAdmin": {
+                                                "type": "boolean"
+                                            },
+                                            "createdAt": {
+                                                "type": "string",
+                                                "format": "date-time"
+                                            }
+                                        },
+                                        "required": [
+                                            "_id",
+                                            "firstname",
+                                            "lastname",
+                                            "email",
+                                            "isAdmin"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
                     }
                 }
             }
@@ -53,23 +102,87 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Get by id user",
+                "summary": "Read user details as an administrator",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "User found",
+                        "description": "User details",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/User"
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "firstname": {
+                                            "type": "string"
+                                        },
+                                        "lastname": {
+                                            "type": "string"
+                                        },
+                                        "email": {
+                                            "type": "string"
+                                        },
+                                        "isAdmin": {
+                                            "type": "boolean"
+                                        },
+                                        "createdAt": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        "reservedRooms": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        "ratings": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "firstname",
+                                        "lastname",
+                                        "email",
+                                        "isAdmin",
+                                        "reservedRooms",
+                                        "ratings"
+                                    ]
                                 }
                             }
                         }
                     },
-                    "404": {
-                        "description": "User not found"
+                    "400": {
+                        "description": "Invalid ID or request body"
                     },
-                    "500": {
-                        "description": "Server error"
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "404": {
+                        "description": "Record not found"
                     }
                 }
             }
@@ -422,33 +535,94 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Toggle user's admin role",
+                "summary": "Set another user role",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
                 "parameters": [
                     {
                         "name": "id",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "isAdmin": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "isAdmin"
+                                ]
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
-                        "description": "Role updated",
+                        "description": "Updated user",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/User"
+                                    "type": "object",
+                                    "properties": {
+                                        "_id": {
+                                            "type": "string"
+                                        },
+                                        "firstname": {
+                                            "type": "string"
+                                        },
+                                        "lastname": {
+                                            "type": "string"
+                                        },
+                                        "email": {
+                                            "type": "string"
+                                        },
+                                        "isAdmin": {
+                                            "type": "boolean"
+                                        },
+                                        "createdAt": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "required": [
+                                        "_id",
+                                        "firstname",
+                                        "lastname",
+                                        "email",
+                                        "isAdmin"
+                                    ]
                                 }
                             }
                         }
                     },
-                    "404": {
-                        "description": "User not found"
+                    "400": {
+                        "description": "Invalid ID or request body"
                     },
-                    "500": {
-                        "description": "Server error"
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required or own-role change requested"
+                    },
+                    "404": {
+                        "description": "Record not found"
+                    },
+                    "409": {
+                        "description": "Another role change is in progress"
                     }
                 }
             }
@@ -458,10 +632,59 @@
                 "tags": [
                     "Feedback"
                 ],
-                "summary": "Get all feedbacks",
+                "summary": "List inbox feedback",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "List of feedbacks"
+                        "description": "Feedback records",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "_id": {
+                                                "type": "string"
+                                            },
+                                            "fromMail": {
+                                                "type": "string"
+                                            },
+                                            "description": {
+                                                "type": "string"
+                                            },
+                                            "isRead": {
+                                                "type": "boolean"
+                                            },
+                                            "isSoftDeleted": {
+                                                "type": "boolean"
+                                            },
+                                            "createdAt": {
+                                                "type": "string",
+                                                "format": "date-time"
+                                            }
+                                        },
+                                        "required": [
+                                            "_id",
+                                            "fromMail",
+                                            "description",
+                                            "isRead",
+                                            "isSoftDeleted"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
                     }
                 }
             }
@@ -471,26 +694,73 @@
                 "tags": [
                     "Feedback"
                 ],
-                "summary": "Get by id feeback info",
+                "summary": "Read a feedback message",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "Feedback found",
+                        "description": "Feedback record",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Feedback"
+                                    "type": "object",
+                                    "properties": {
+                                        "_id": {
+                                            "type": "string"
+                                        },
+                                        "fromMail": {
+                                            "type": "string"
+                                        },
+                                        "description": {
+                                            "type": "string"
+                                        },
+                                        "isRead": {
+                                            "type": "boolean"
+                                        },
+                                        "isSoftDeleted": {
+                                            "type": "boolean"
+                                        },
+                                        "createdAt": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "required": [
+                                        "_id",
+                                        "fromMail",
+                                        "description",
+                                        "isRead",
+                                        "isSoftDeleted"
+                                    ]
                                 }
                             }
                         }
                     },
+                    "400": {
+                        "description": "Invalid ID or request body"
+                    },
                     "401": {
-                        "description": "Token is invalid"
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
                     },
                     "404": {
-                        "description": "Token or Feedback not found"
-                    },
-                    "500": {
-                        "description": "Server error"
+                        "description": "Record not found"
                     }
                 }
             }
@@ -500,10 +770,59 @@
                 "tags": [
                     "Feedback"
                 ],
-                "summary": "Get all softdeleted feedbacks",
+                "summary": "List archived feedback",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "List of feedbacks"
+                        "description": "Feedback records",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "_id": {
+                                                "type": "string"
+                                            },
+                                            "fromMail": {
+                                                "type": "string"
+                                            },
+                                            "description": {
+                                                "type": "string"
+                                            },
+                                            "isRead": {
+                                                "type": "boolean"
+                                            },
+                                            "isSoftDeleted": {
+                                                "type": "boolean"
+                                            },
+                                            "createdAt": {
+                                                "type": "string",
+                                                "format": "date-time"
+                                            }
+                                        },
+                                        "required": [
+                                            "_id",
+                                            "fromMail",
+                                            "description",
+                                            "isRead",
+                                            "isSoftDeleted"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
                     }
                 }
             }
@@ -545,43 +864,55 @@
                 "tags": [
                     "Feedback"
                 ],
-                "summary": "Soft delete a feedback (admin only)",
+                "summary": "Archive a feedback message",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
                 "parameters": [
                     {
                         "name": "id",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
-                        },
-                        "description": "The ID of the feedback to be soft deleted"
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Feedback soft deleted successfully"
+                        "description": "Feedback archived",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "400": {
-                        "description": "Feedback already soft deleted or validation error"
+                        "description": "Invalid ID or request body"
                     },
                     "401": {
-                        "description": "Invalid token"
+                        "description": "Sign-in required"
                     },
                     "403": {
-                        "description": "User is not admin"
+                        "description": "Administrator access required"
                     },
                     "404": {
-                        "description": "Feedback or token not found"
-                    },
-                    "500": {
-                        "description": "Internal server error"
+                        "description": "Record not found"
                     }
-                },
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ]
+                }
             }
         },
         "/api/feedback/post": {
@@ -684,43 +1015,53 @@
                 "tags": [
                     "Feedback"
                 ],
-                "summary": "Restore by id feedback",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "id": {
-                                        "type": "string"
-                                    }
-                                },
-                                "required": [
-                                    "id"
-                                ]
-                            }
+                "summary": "Restore archived feedback",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
                         }
                     }
-                },
+                ],
                 "responses": {
                     "200": {
-                        "description": "Feedback restored"
+                        "description": "Feedback restored",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "400": {
-                        "description": "Feedback already restored"
+                        "description": "Invalid ID or request body"
                     },
                     "401": {
-                        "description": "Token is invalid"
+                        "description": "Sign-in required"
                     },
                     "403": {
-                        "description": "You are not admin"
+                        "description": "Administrator access required"
                     },
                     "404": {
-                        "description": "Token or Feedback not found"
-                    },
-                    "500": {
-                        "description": "Server error"
+                        "description": "Record not found"
                     }
                 }
             }
@@ -755,7 +1096,23 @@
                 "tags": [
                     "Feedback"
                 ],
-                "summary": "isRead change feedback",
+                "summary": "Set feedback read status",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -763,12 +1120,12 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "id": {
-                                        "type": "string"
+                                    "isRead": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
-                                    "id"
+                                    "isRead"
                                 ]
                             }
                         }
@@ -776,19 +1133,34 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Feedback marked as read or Feedback marked as unread"
+                        "description": "Read status updated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid ID or request body"
                     },
                     "401": {
-                        "description": "Token is invalid"
+                        "description": "Sign-in required"
                     },
                     "403": {
-                        "description": "You are not admin"
+                        "description": "Administrator access required"
                     },
                     "404": {
-                        "description": "Token or Feedback not found"
-                    },
-                    "500": {
-                        "description": "Server error"
+                        "description": "Record not found"
                     }
                 }
             }

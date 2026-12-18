@@ -1,32 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import Feedback from "@/src/models/feedbackModel";
-import { feedbackIdSchema } from "@/src/app/schemas/feedbackSchemas";
 import { verifyAdmin } from "@/src/utils/verifyAdmin";
 import { handleError } from "@/src/utils/errorHandler";
-import { Context } from "@/src/types/contextTypes";
+import { Types } from "mongoose";
+import type { Context } from "@/src/types/contextTypes";
 
-export async function PATCH(
-    request: NextRequest,
-    context: Context
-) {
+export async function PATCH(request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await feedbackIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
-
-        const readFeedback = await Feedback.findById(id)
-        if (!readFeedback) {
-            return NextResponse.json({ message: "Feedback is not found" }, { status: 404 });
+        const { id } = await context.params;
+        if (!Types.ObjectId.isValid(id)) {
+            return NextResponse.json({ message: "Invalid feedback ID." }, { status: 400 });
         }
-        readFeedback.isRead = !readFeedback.isRead;
-        await readFeedback.save();
-        return NextResponse.json({
-            message: `Feedback marked as ${readFeedback.isRead ? 'read' : 'unread'}`,
-        }, { status: 200 });
-    } catch (error: unknown) {
-        return handleError(error)
+
+        const body = await request.json();
+        if (typeof body?.isRead !== "boolean") {
+            return NextResponse.json({ message: "Specify the new read status." }, { status: 400 });
+        }
+
+        const result = await Feedback.updateOne({ _id: id }, { $set: { isRead: body.isRead } });
+        if (!result.matchedCount) {
+            return NextResponse.json({ message: "Feedback not found." }, { status: 404 });
+        }
+
+        return NextResponse.json({ message: body.isRead ? "Feedback marked as read." : "Feedback marked as unread." });
+    } catch (error) {
+        if (error instanceof SyntaxError) {
+            return NextResponse.json({ message: "Invalid request body." }, { status: 400 });
+        }
+        return handleError(error);
     }
 }

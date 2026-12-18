@@ -1,38 +1,55 @@
-import { IFeedback } from "@/src/types/modelTypes";
 import { FeedbackPostRequestType, FeedbackPostResponseType } from "@/src/types/rtkSlicesTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
+type AdminFeedback = {
+    _id: string;
+    fromMail: string;
+    description: string;
+    isRead: boolean;
+    isSoftDeleted: boolean;
+    createdAt?: string;
+};
+
+const feedbackBaseQuery = fetchBaseQuery({
+    baseUrl: "/api/",
+    prepareHeaders: (headers) => {
+        const token = typeof window === "undefined" ? null : localStorage.getItem("accessToken");
+        if (token) headers.set("Authorization", `Bearer ${token}`);
+        return headers;
+    },
+});
+
 export const feedbacksApi = createApi({
     reducerPath: "feedbacksApi",
-    baseQuery: fetchBaseQuery({
-        baseUrl: "/api/feedback/",
-        prepareHeaders: (headers) => {
-            const token = localStorage.getItem("accessToken");
-            if (token) {
-                headers.set("Authorization", `Bearer ${token}`);
-            }
-            return headers;
-        },
-    }),
+    baseQuery: async (...params: Parameters<typeof feedbackBaseQuery>) => {
+        const [, api, options] = params;
+        const result = await feedbackBaseQuery(...params);
+        if (result.error?.status !== 401 || api.endpoint === "postFeedback") return result;
+        const refresh = await feedbackBaseQuery({ url: "user/post/refresh-token", method: "POST" }, api, options);
+        return refresh.error ? result : feedbackBaseQuery(...params);
+    },
     tagTypes: ['Feedback'],
     endpoints: (builder) => ({
         // get requests
-        getAllFeedbacks: builder.query<IFeedback[], void>({
-            query: () => "get/getall",
+        getAllFeedbacks: builder.query<AdminFeedback[], void>({
+            query: () => "feedback/get/getall",
             providesTags: ['Feedback'],
+            keepUnusedDataFor: 0,
         }),
-        getAllSoftDeletedFeedbacks: builder.query<[], void>({
-            query: () => "get/getallsoftdeleted",
+        getAllSoftDeletedFeedbacks: builder.query<AdminFeedback[], void>({
+            query: () => "feedback/get/getallsoftdeleted",
             providesTags: ['Feedback'],
+            keepUnusedDataFor: 0,
         }),
-        getByIdFeedback: builder.query<IFeedback, void>({
-            query: (id) => `get/getbyid/${id}`,
+        getByIdFeedback: builder.query<AdminFeedback, string>({
+            query: (id) => `feedback/get/getbyid/${id}`,
             providesTags: ['Feedback'],
+            keepUnusedDataFor: 0,
         }),
         // post requests
         postFeedback: builder.mutation<FeedbackPostResponseType, FeedbackPostRequestType>({
             query: (newFeedback) => ({
-                url: 'post',
+                url: 'feedback/post',
                 method: 'POST',
                 body: newFeedback,
                 headers: { 'Content-Type': 'application/json' }
@@ -41,44 +58,48 @@ export const feedbacksApi = createApi({
         // patch requests
         updateFeedback: builder.mutation({
             query: (updateFeedback) => ({
-                url: 'patch',
+                url: 'feedback/patch',
                 method: 'PATCH',
                 body: updateFeedback,
             }),
             invalidatesTags: ['Feedback'],
         }),
-        updateReadFeedback: builder.mutation({
-            query: (id) => ({
-                url: `patch/read/${id}`,
-                method: 'PATCH'
+        updateReadFeedback: builder.mutation<{ message: string }, { id: string; isRead: boolean }>({
+            query: ({ id, isRead }) => ({
+                url: `feedback/patch/read/${id}`,
+                method: 'PATCH',
+                body: { isRead },
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['Feedback'],
         }),
         restoreAllFeedback: builder.mutation({
             query: () => ({
-                url: `patch/restoreall/`,
+                url: 'feedback/patch/restoreall',
                 method: 'PATCH'
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['Feedback'],
         }),
-        restoreByIdFeedback: builder.mutation({
+        restoreByIdFeedback: builder.mutation<{ message: string }, string>({
             query: (id) => ({
-                url: `patch/restorebyid/${id}`,
+                url: `feedback/patch/restorebyid/${id}`,
                 method: 'PATCH'
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['Feedback'],
         }),
         // delete requests
         deleteFeedback: builder.mutation({
             query: (id) => ({
-                url: `delete/${id}`,
+                url: `feedback/delete/${id}`,
                 method: 'DELETE',
             }),
             invalidatesTags: ['Feedback'],
         }),
-        softDeleteFeedback: builder.mutation({
+        softDeleteFeedback: builder.mutation<{ message: string }, string>({
             query: (id) => ({
-                url: `softdelete/${id}`,
+                url: `feedback/softdelete/${id}`,
                 method: 'DELETE',
             }),
-            invalidatesTags: ['Feedback'],
+            invalidatesTags: (_result, error) => error ? [] : ['Feedback'],
         }),
     }),
 });

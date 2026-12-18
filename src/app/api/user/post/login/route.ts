@@ -1,73 +1,48 @@
-import User from "@/src/models/userModel";
+import { randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
-import bcryptjs from "bcryptjs";
-import jwt from 'jsonwebtoken';
+import { ValidationError } from "yup";
 import { loginSchema } from "@/src/app/schemas/userSchemas";
+import { connect } from "@/src/dbConfig/dbConfig";
+import User from "@/src/models/userModel";
 import { handleError } from "@/src/utils/errorHandler";
-import crypto from "crypto";
+import { accessLifetimeSeconds, issueAccessToken, sessionCookieOptions } from "@/src/utils/getAuthorizedUser";
+
+const refreshLifetimeSeconds = 3 * 24 * 60 * 60;
+const dummyPasswordHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
 export async function POST(request: NextRequest) {
     try {
-        const reqBody = await request.json();
-        const validatedData = await loginSchema.validate(reqBody, { abortEarly: false })
-        const { email, password, rememberMe } = validatedData;
-
-        const findedUser = await User.findOne({ email });
-        if (!findedUser) {
-            return NextResponse.json(
-                { message: 'User not found' },
-                { status: 404 },
-            );
+        const { email, password, rememberMe } = await loginSchema.validate(await request.json());
+        await connect();
+        const account = await User.findOne({ email }).select("+sessionVersion");
+        const matches = await bcrypt.compare(password, account?.password ?? dummyPasswordHash);
+        if (!account?.password || !matches) {
+            return NextResponse.json({ message: "Email or password is incorrect." }, { status: 401 });
         }
 
-        // compare password
-        const isPasswordCorrect = await bcryptjs.compare(password, findedUser.password);
-        if (!isPasswordCorrect) {
-            return NextResponse.json(
-                { message: 'Password is wrong' },
-                { status: 401 },
-            );
-        }
-
-        // if password is correct:
-        const payload = {
-            id: findedUser._id,
-            email: findedUser.email,
-            isAdmin: findedUser.isAdmin,
-            firstname: findedUser.firstname,
-            lastname: findedUser.lastname
-        };
-        try {
-            const accessToken = jwt.sign(payload, process.env.JWT_SECRET!, { expiresIn: '1m' });
-            const response = NextResponse.json({
-                accessToken,
-                success: true,
-            });
-            response.cookies.set("accessToken", accessToken, {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "strict",
-                path: "/",
-                maxAge: 60,
-            });
-            if (rememberMe) {
-                const refreshToken = crypto.randomBytes(32).toString("hex");
-                findedUser.refreshToken = refreshToken;
-                await findedUser.save()
-                response.cookies.set("refreshToken", refreshToken, {
-                    httpOnly: true,
-                    secure: process.env.NODE_ENV === "production",
-                    sameSite: "strict",
-                    path: "/",
-                    maxAge: 3 * 24 * 60 * 60,
-                });
+        let refreshToken: string | undefined;
+        if (rememberMe) {
+            refreshToken = randomBytes(32).toString("hex");
+            const saved = await User.updateOne({ _id: account._id, password: account.password }, { $set: { refreshToken } });
+            if (!saved.matchedCount) {
+                return NextResponse.json({ message: "Credentials changed. Sign in again." }, { status: 401 });
             }
-            return response;
-        } catch (error) {
-            return handleError(error)
         }
 
-    } catch (error: unknown) {
-        return handleError(error)
+        const accessToken = issueAccessToken(account);
+        const response = NextResponse.json({ accessToken, success: true }, { headers: { "Cache-Control": "no-store" } });
+        response.cookies.set("accessToken", accessToken, { ...sessionCookieOptions, maxAge: accessLifetimeSeconds });
+        if (refreshToken) {
+            response.cookies.set("refreshToken", refreshToken, { ...sessionCookieOptions, maxAge: refreshLifetimeSeconds });
+        } else {
+            response.cookies.set("refreshToken", "", { ...sessionCookieOptions, maxAge: 0 });
+        }
+        return response;
+    } catch (error) {
+        if (error instanceof ValidationError || error instanceof SyntaxError) {
+            return NextResponse.json({ message: "Enter a valid email and password." }, { status: 400 });
+        }
+        return handleError(error);
     }
 }

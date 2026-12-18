@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import jwt from "jsonwebtoken";
 import User from "@/src/models/userModel";
-import { MyJwtPayload } from "@/src/types/jwtType";
 import { handleError } from "@/src/utils/errorHandler";
-import { connect } from "@/src/dbConfig/dbConfig";
+import getAuthorizedUser from "@/src/utils/getAuthorizedUser";
 import type { IReservationContextType, UserInfoContextType } from "@/src/types/contextTypes";
 import type { IReservation } from "@/src/types/modelTypes";
 
@@ -13,27 +11,8 @@ type ProfileRecord = Omit<UserInfoContextType, "password" | "reservedRooms"> & {
 
 export async function GET(request: NextRequest) {
     try {
-        const accessToken = request.cookies.get("accessToken")?.value;
-        if (!accessToken) {
-            return NextResponse.json(
-                { message: "Token not found" },
-                { status: 401 },
-            );
-        }
-        let payload: MyJwtPayload;
-        try {
-            payload = jwt.verify(
-                accessToken,
-                process.env.JWT_SECRET!,
-            ) as MyJwtPayload;
-        } catch {
-            return NextResponse.json(
-                { message: "Token is invalid" },
-                { status: 401 },
-            );
-        }
-
-        await connect();
+        const payload = await getAuthorizedUser(request);
+        if (payload instanceof NextResponse) return payload;
         const user = await User.findById(payload.id)
             .select("-password")
             .select("-refreshToken")

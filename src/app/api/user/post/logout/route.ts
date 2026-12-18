@@ -1,69 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { handleError } from "@/src/utils/errorHandler";
-import jwt from "jsonwebtoken";
-import { MyJwtPayload } from "@/src/types/jwtType";
-import { userIdSchema } from "@/src/app/schemas/userSchemas";
+import { connect } from "@/src/dbConfig/dbConfig";
 import User from "@/src/models/userModel";
+import { clearSessionCookies } from "@/src/utils/getAuthorizedUser";
 
 export async function POST(request: NextRequest) {
-    try {
-        const accessToken = request.cookies.get("accessToken")?.value;
-        if (!accessToken)
-            return NextResponse.json(
-                { message: "No tokens found" },
-                { status: 404 },
-            );
-
-        let decoded: MyJwtPayload;
+    const refreshToken = request.cookies.get("refreshToken")?.value;
+    let sessionRevoked = true;
+    if (refreshToken) {
         try {
-            decoded = jwt.verify(
-                accessToken,
-                process.env.JWT_SECRET!,
-            ) as MyJwtPayload;
+            await connect();
+            // Only revoke the refresh token presented by this browser.
+            await User.updateOne({ refreshToken }, { $set: { refreshToken: null } });
         } catch {
-            return NextResponse.json(
-                { error: "Invalid or expired token" },
-                { status: 401 },
-            );
+            sessionRevoked = false;
+            console.error("Could not revoke the refresh token on logout.");
         }
-
-        const validatedData = await userIdSchema.validate(
-            { id: decoded.id },
-            { abortEarly: false },
-        );
-        const { id } = validatedData;
-
-        const user = await User.findById(id);
-        if (!user)
-            return NextResponse.json(
-                { message: "User not found" },
-                { status: 404 },
-            );
-
-        user.refreshToken = null;
-        await user.save();
-
-        const response = NextResponse.json(
-            { message: "Logged out successfully" },
-            { status: 200 },
-        );
-        response.cookies.set("accessToken", "", {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
-            path: "/",
-            maxAge: 0,
-        });
-        response.cookies.set("refreshToken", "", {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
-            path: "/",
-            maxAge: 0,
-        });
-
-        return response;
-    } catch (error: unknown) {
-        return handleError(error);
     }
+
+    const response = NextResponse.json(
+        sessionRevoked ? { message: "Logged out successfully.", status: true } : { message: "Could not revoke the session. Try again." },
+        { status: sessionRevoked ? 200 : 503 },
+    );
+    if (sessionRevoked) clearSessionCookies(response);
+    return response;
 }

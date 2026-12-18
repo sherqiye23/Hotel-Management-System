@@ -5,5 +5,6 @@ export interface MyJwtPayload extends JwtPayload {
     email: string;
     isAdmin: boolean;
     firstname: string,
-    lastname: string
+    lastname: string;
+    sessionVersion?: number;
 }

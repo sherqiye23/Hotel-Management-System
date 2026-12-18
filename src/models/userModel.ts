@@ -1,9 +1,29 @@
 import mongoose from "mongoose";
-import { IUser } from "../types/modelTypes";
+import { IUser, PasswordResetState } from "../types/modelTypes";
 import Feedback from "./feedbackModel";
 import Reservation from "./reservationModel";
 import Rating from "./ratingModel";
 import Room from "./roomModel";
+
+const passwordResetSchema = new mongoose.Schema<PasswordResetState>(
+    {
+        otp: {
+            type: new mongoose.Schema({
+                nonce: { type: String, required: true },
+                hash: { type: String, required: true },
+                expiresAt: { type: Date, required: true },
+                attemptsRemaining: { type: Number, required: true },
+            }, { _id: false }),
+        },
+        grant: {
+            type: new mongoose.Schema({
+                hash: { type: String, required: true },
+                expiresAt: { type: Date, required: true },
+            }, { _id: false }),
+        },
+    },
+    { _id: false },
+);
 
 const userSchema = new mongoose.Schema<IUser>(
     {
@@ -39,10 +59,14 @@ const userSchema = new mongoose.Schema<IUser>(
         },
         reservedRooms: [{ type: mongoose.Schema.Types.ObjectId, ref: "Reservation" }],
         ratings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Rating" }],
-        refreshToken: { type: String, default: null }
+        refreshToken: { type: String, default: null },
+        sessionVersion: { type: Number, default: 0, select: false },
+        passwordReset: { type: passwordResetSchema, select: false },
     },
     { timestamps: { createdAt: true, updatedAt: false } }
 )
+
+userSchema.index({ "passwordReset.grant.hash": 1 }, { unique: true, sparse: true });
 
 userSchema.post("findOneAndDelete", async function (user) {
     if (!user) return;

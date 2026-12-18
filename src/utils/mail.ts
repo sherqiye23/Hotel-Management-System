@@ -53,3 +53,12 @@ export async function sendMail(to: string, otp: string) {
 
     await transporter.sendMail(mailOptions);
 }
+
+export async function sendPasswordChangedMail(to: string) {
+    await transporter.sendMail({
+        from: `"East Hotel" <${process.env.GMAIL_USER}>`,
+        to,
+        subject: "Your East Hotel password was changed",
+        text: "Your East Hotel account password was changed. If you did not make this change, reset your password again and contact the hotel.",
+    });
+}

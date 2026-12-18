@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
+    useCancelAndRefundReservationMutation,
     useGetAllReservationQuery,
     useGetAllSoftDeletedReservationQuery,
     useSoftDeleteReservationMutation,
@@ -27,6 +28,71 @@ const statuses: Record<AdminReservation["status"], { label: string; style: strin
 
 function formatDate(date: string | null) {
     return date ? dateFormat.format(new Date(date)) : "—";
+}
+
+function PaidReservationActions({ reservation }: { reservation: AdminReservation }) {
+    const [confirming, setConfirming] = useState(false);
+    const [reason, setReason] = useState("");
+    const [refund, { isLoading }] = useCancelAndRefundReservationMutation();
+    const retry = reservation.refundAction === "retry";
+
+    async function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (isLoading || (!retry && reason.trim().length < 3)) return;
+
+        try {
+            const result = await refund({ id: reservation.id, reason: retry ? undefined : reason.trim() }).unwrap();
+            if (result.refundStatus === "failed") toast.error(result.message);
+            else toast.success(result.message);
+            setConfirming(false);
+            setReason("");
+        } catch (error) {
+            handleFormError(error);
+        }
+    }
+
+    if (!confirming && !retry) {
+        return (
+            <button type="button" onClick={() => setConfirming(true)} className="rounded-md px-2 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">
+                Cancel and refund
+            </button>
+        );
+    }
+
+    return (
+        <form onSubmit={submit} aria-label={retry ? "Retry deposit refund" : "Cancel and refund paid reservation"} className="w-full space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+            <p className="font-medium text-gray-900">
+                {retry ? "Retry the " : "Cancel this reservation and return the "}
+                {moneyFormat.format(reservation.depositAmount)} deposit{retry ? " refund." : " to the original payment method."}
+            </p>
+            {!retry && (
+                <label className="grid gap-1.5 font-medium text-gray-700">
+                    Cancellation reason
+                    <span className="text-xs font-normal text-gray-600">The guest will see this reason in their profile.</span>
+                    <textarea
+                        required
+                        minLength={3}
+                        maxLength={300}
+                        rows={2}
+                        value={reason}
+                        disabled={isLoading}
+                        onChange={(event) => setReason(event.target.value)}
+                        className={controlClass}
+                    />
+                </label>
+            )}
+            <div className="flex flex-wrap gap-3">
+                <button type="submit" disabled={isLoading || (!retry && reason.trim().length < 3)} className="rounded-md bg-red-700 px-3 py-2 font-semibold text-white hover:bg-red-800 disabled:opacity-50">
+                    {isLoading ? "Submitting…" : retry ? "Retry refund" : "Confirm cancellation and refund"}
+                </button>
+                {!retry && (
+                    <button type="button" disabled={isLoading} onClick={() => { setConfirming(false); setReason(""); }} className="px-2 text-gray-700 hover:underline">
+                        Keep reservation
+                    </button>
+                )}
+            </div>
+        </form>
+    );
 }
 
 export default function AdminReservations() {
@@ -182,7 +248,15 @@ export default function AdminReservations() {
                                             </button>
                                         )
                                     )}
+                                    {!archived && reservation.refundAction && (
+                                        <PaidReservationActions key={reservation.refundAction} reservation={reservation} />
+                                    )}
                                 </div>
+                                {reservation.cancellationReason && (
+                                    <p className="mt-2 wrap-break-word text-sm text-gray-600">
+                                        <span className="font-medium">Cancellation reason </span>{reservation.cancellationReason}
+                                    </p>
+                                )}
                             </li>
                         );
                     })}

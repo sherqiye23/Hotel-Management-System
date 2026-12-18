@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { RegisterRequest } from "./rtkSlicesTypes";
-import { IRoom } from "./modelTypes";
+import { IRoom, RefundStatus } from "./modelTypes";
 
 export type UserInfoContextStatesType = {
     userInfo: UserInfoContextType | null;
@@ -11,7 +11,7 @@ export type UserInfoContextStatesType = {
 
 export interface IReservationContextType extends Document {
     _id: mongoose.Types.ObjectId;
-    roomId: IRoom;
+    roomId: IRoom | null;
     userId: mongoose.Types.ObjectId;
     startReservedTime: Date;
     endReservedTime: Date;
@@ -20,6 +20,8 @@ export interface IReservationContextType extends Document {
     endingStatusTime: Date | null;
     depositPaid: number;
     remainingAmount: number;
+    refundStatus?: RefundStatus;
+    cancellationReason?: string;
     createdAt: Date;
 }
 

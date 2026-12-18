@@ -289,6 +289,10 @@ export async function recordReservationRefund(refund: Stripe.Refund) {
         stripePaymentIntentId: paymentIntentId,
         status: "cancelled",
         $and: [
+            { $or: [
+                { adminCancellation: { $exists: false } },
+                ...(refund.currency === "usd" ? [{ "adminCancellation.depositCents": refund.amount }] : []),
+            ] },
             { $or: [{ stripeRefundId: { $exists: false } }, { stripeRefundId: refund.id }] },
             { refundStatus: status === "pending" ? { $nin: ["succeeded", "failed"] } : { $ne: "succeeded" } },
         ],
@@ -298,6 +302,7 @@ export async function recordReservationRefund(refund: Stripe.Refund) {
 async function refundUnavailableReservation(stripe: Stripe, reservation: IReservation, intent: Stripe.PaymentIntent) {
     const pending = await Reservation.findOneAndUpdate({
         _id: reservation._id, status: { $ne: "confirmed" }, stripeRefundId: { $exists: false },
+        adminCancellation: { $exists: false },
     }, { $set: { status: "cancelled", refundStatus: "pending" } }, { new: true }).lean<IReservation>();
     if (!pending) return;
     await recordReservationRefund(await refundPayment(stripe, intent, String(reservation._id)));
@@ -318,18 +323,23 @@ export async function settleReservationPayment(stripe: Stripe, intent: Stripe.Pa
     const reservationId = intent.metadata.reservationId;
     if (intent.metadata.source !== bookingPaymentSource || !reservationId || !Types.ObjectId.isValid(reservationId)) return;
 
-    const reservation = await Reservation.findOne({ _id: reservationId, stripePaymentIntentId: intent.id }).lean<IReservation>();
+    const reservation = await Reservation.findOne({ _id: reservationId, stripePaymentIntentId: intent.id })
+        .select("+adminCancellation").lean<IReservation>();
     if (intent.status !== "succeeded") return;
     if (!reservation) {
         // The room or account may have been deleted after the deposit was initiated.
         await refundPayment(stripe, intent, reservationId);
         return;
     }
+    if (reservation.adminCancellation) return;
 
     const amount = Math.round(reservation.depositPaid * 100);
     if (reservation.status === "confirmed" || (intent.currency === "usd" && intent.amount === amount &&
         intent.amount_received === amount && await confirmRoomHold(reservation, paidAt))) {
-        if (!await finishConfirmation(reservation)) await refundPayment(stripe, intent, reservationId);
+        if (!await finishConfirmation(reservation) &&
+            !await Reservation.exists({ _id: reservationId, adminCancellation: { $exists: true } })) {
+            await refundPayment(stripe, intent, reservationId);
+        }
     } else {
         await releaseRoomHold(reservation);
         await refundUnavailableReservation(stripe, reservation, intent);

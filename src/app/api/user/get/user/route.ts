@@ -3,6 +3,13 @@ import jwt from "jsonwebtoken";
 import User from "@/src/models/userModel";
 import { MyJwtPayload } from "@/src/types/jwtType";
 import { handleError } from "@/src/utils/errorHandler";
+import { connect } from "@/src/dbConfig/dbConfig";
+import type { IReservationContextType, UserInfoContextType } from "@/src/types/contextTypes";
+import type { IReservation } from "@/src/types/modelTypes";
+
+type ProfileRecord = Omit<UserInfoContextType, "password" | "reservedRooms"> & {
+    reservedRooms?: (IReservationContextType & Pick<IReservation, "adminCancellation">)[];
+};
 
 export async function GET(request: NextRequest) {
     try {
@@ -19,19 +26,22 @@ export async function GET(request: NextRequest) {
                 accessToken,
                 process.env.JWT_SECRET!,
             ) as MyJwtPayload;
-        } catch (error) {
+        } catch {
             return NextResponse.json(
                 { message: "Token is invalid" },
                 { status: 401 },
             );
         }
 
+        await connect();
         const user = await User.findById(payload.id)
             .select("-password")
             .select("-refreshToken")
             .select("-__v")
             .populate({
                 path: "reservedRooms",
+                match: { userId: payload.id },
+                select: "+refundStatus +adminCancellation",
                 populate: {
                     path: "roomId",
                     model: "Room"
@@ -49,11 +59,17 @@ export async function GET(request: NextRequest) {
                 options: {
                     sort: { 'createdAt': -1 }
                 }
-            });
+            })
+            .lean<ProfileRecord>();
 
 
         if (!user) return NextResponse.json({ message: 'User not found' }, { status: 404 });
-        return NextResponse.json(user);
+
+        const reservedRooms = (user.reservedRooms ?? []).map(({ adminCancellation, ...reservation }) => ({
+            ...reservation,
+            cancellationReason: reservation.status === "cancelled" ? adminCancellation?.reason : undefined,
+        }));
+        return NextResponse.json({ ...user, reservedRooms }, { headers: { "Cache-Control": "no-store" } });
     } catch (error: unknown) {
         return handleError(error);
     }

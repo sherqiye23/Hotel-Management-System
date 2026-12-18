@@ -1,12 +1,15 @@
-import Reservation from "@/src/models/reservationModel";
+import { listAdminReservations } from "@/src/lib/adminReservations";
 import { handleError } from "@/src/utils/errorHandler";
+import { verifyAdmin } from "@/src/utils/verifyAdmin";
 import { NextResponse } from "next/server";
 
 export async function GET() {
     try {
-        const reservations = await Reservation.find({ isSoftDeleted: true }).sort({ createdAt: -1 });
-        return NextResponse.json(reservations, { status: 200 });
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
+
+        return NextResponse.json(await listAdminReservations(true), { headers: { "Cache-Control": "no-store" } });
     } catch (error: unknown) {
-        return handleError(error)
+        return handleError(error);
     }
 }

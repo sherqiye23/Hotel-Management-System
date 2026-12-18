@@ -68,6 +68,19 @@ export interface ReservationPaymentStatus {
     expiresAt: string | null;
 }
 
+export interface AdminReservation {
+    id: string;
+    guest: { name: string; email: string } | null;
+    room: { name: string } | null;
+    checkIn: string | null;
+    checkOut: string | null;
+    status: ReservationPaymentStatus["status"];
+    depositAmount: number;
+    remainingAmount: number;
+    paymentStarted: boolean;
+    canCancel: boolean;
+}
+
 export interface IRating extends Document {
     roomId: mongoose.Types.ObjectId;
     userId: mongoose.Types.ObjectId;

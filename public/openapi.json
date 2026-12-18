@@ -1812,8 +1812,8 @@
                         "accessToken": []
                     }
                 ],
-                "summary": "Cancel and hide an unpaid reservation",
-                "description": "Administrator access is required. Reservations with payment activity are retained.",
+                "summary": "Cancel and archive a reservation before payment starts",
+                "description": "Administrator access is required. Cancellation releases the room hold. Confirmed reservations and reservations with a payment attempt are retained.",
                 "parameters": [
                     {
                         "name": "id",
@@ -1860,6 +1860,74 @@
                     }
                 }
             }
+        },
+        "/api/reservation/get/getall": {
+            "get": {
+                "tags": [
+                    "Reservation"
+                ],
+                "summary": "List non-archived reservations",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reservation summaries for administrators",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/AdminReservation"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    }
+                }
+            }
+        },
+        "/api/reservation/get/getallsoftdeleted": {
+            "get": {
+                "tags": [
+                    "Reservation"
+                ],
+                "summary": "List archived reservations",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reservation summaries for administrators",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/AdminReservation"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -1903,6 +1971,101 @@
                         "type": "boolean"
                     }
                 }
+            },
+            "AdminReservation": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "guest": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "email": {
+                                "type": "string",
+                                "format": "email"
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "email"
+                        ]
+                    },
+                    "room": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ]
+                    },
+                    "checkIn": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "checkOut": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "confirmed",
+                            "expired",
+                            "cancelled",
+                            "refund_pending",
+                            "refunded",
+                            "refund_failed"
+                        ]
+                    },
+                    "depositAmount": {
+                        "type": "number",
+                        "description": "USD"
+                    },
+                    "remainingAmount": {
+                        "type": "number",
+                        "description": "USD"
+                    },
+                    "paymentStarted": {
+                        "type": "boolean",
+                        "description": "Whether checkout was initiated, even if the payment did not complete."
+                    },
+                    "canCancel": {
+                        "type": "boolean",
+                        "description": "Whether the admin can cancel the reservation without affecting a payment."
+                    }
+                },
+                "required": [
+                    "id",
+                    "guest",
+                    "room",
+                    "checkIn",
+                    "checkOut",
+                    "status",
+                    "depositAmount",
+                    "remainingAmount",
+                    "paymentStarted",
+                    "canCancel"
+                ]
             }
         },
         "securitySchemes": {

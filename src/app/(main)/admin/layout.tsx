@@ -20,8 +20,6 @@ export default async function AdminLayout({
         const account = await User.findOne({ refreshToken }).select("isAdmin").lean<{ isAdmin: boolean }>();
         if (!account) redirect("/login");
         if (!account.isAdmin) redirect("/");
-    } else if (!await User.exists({ _id: admin.id, isAdmin: true })) {
-        redirect("/");
     }
 
     return (

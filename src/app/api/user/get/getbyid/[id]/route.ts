@@ -1,55 +1,48 @@
-import { userIdSchema } from "@/src/app/schemas/userSchemas";
-import User from "@/src/models/userModel";
-import { Context } from "@/src/types/contextTypes";
-import { handleError } from "@/src/utils/errorHandler";
+import { Types } from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
+import User from "@/src/models/userModel";
+import type { Context } from "@/src/types/contextTypes";
+import { handleError } from "@/src/utils/errorHandler";
+import { verifyAdmin } from "@/src/utils/verifyAdmin";
 
-export async function GET(
-    request: NextRequest,
-    context: Context
-) {
+export async function GET(_request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await userIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
+
+        const { id } = await context.params;
+        if (!Types.ObjectId.isValid(id)) {
+            return NextResponse.json({ message: "Invalid user ID." }, { status: 400 });
+        }
 
         const user = await User.findById(id)
+            .select("firstname lastname email isAdmin reservedRooms ratings createdAt")
             .populate({
                 path: "reservedRooms",
-                populate: {
-                    path: "roomId",
-                    model: "Room"
-                },
-                options: {
-                    sort: { 'createdAt': -1 }
-                }
+                select: "roomId startReservedTime endReservedTime status createdAt",
+                populate: { path: "roomId", select: "name slug" },
+                options: { sort: { createdAt: -1 } },
             })
             .populate({
                 path: "ratings",
-                populate: {
-                    path: "roomId",
-                    model: "Room"
-                },
-                options: {
-                    sort: { 'createdAt': -1 }
-                }
+                select: "roomId value createdAt",
+                populate: { path: "roomId", select: "name slug" },
+                options: { sort: { createdAt: -1 } },
             });
 
-        if (!user) return NextResponse.json({ message: 'User not found' }, { status: 404 });
+        if (!user) return NextResponse.json({ message: "User not found." }, { status: 404 });
 
-        return NextResponse.json(
-            {
-                id: user.id,
-                firstname: user.firstname,
-                lastname: user.lastname,
-                email: user.email,
-                isAdmin: user.isAdmin,
-                reservedRooms: user.reservedRooms,
-                ratings: user.ratings,
-                createdAt: user.createdAt
-            }
-            , { status: 200 });
-    } catch (error: unknown) {
-        return handleError(error)
+        return NextResponse.json({
+            id: user.id,
+            firstname: user.firstname,
+            lastname: user.lastname,
+            email: user.email,
+            isAdmin: user.isAdmin,
+            reservedRooms: user.reservedRooms,
+            ratings: user.ratings,
+            createdAt: user.createdAt,
+        }, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+        return handleError(error);
     }
 }

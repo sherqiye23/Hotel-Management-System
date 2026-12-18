@@ -1,35 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import Feedback from "@/src/models/feedbackModel";
 import { verifyAdmin } from "@/src/utils/verifyAdmin";
-import { feedbackIdSchema } from "@/src/app/schemas/feedbackSchemas";
 import { handleError } from "@/src/utils/errorHandler";
-import { Context } from "@/src/types/contextTypes";
+import { Types } from "mongoose";
+import type { Context } from "@/src/types/contextTypes";
 
-export async function DELETE(
-    request: NextRequest,
-    context: Context
-) {
+export async function DELETE(_request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await feedbackIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
-
-        const softdeletedFeedback = await Feedback.findById(id)
-        if (!softdeletedFeedback) {
-            return NextResponse.json({ message: "Feedback is not found" }, { status: 404 });
-        }
-        if (softdeletedFeedback.isSoftDeleted) {
-            return NextResponse.json({ message: "Feedback already soft deleted" }, { status: 400 });
+        const { id } = await context.params;
+        if (!Types.ObjectId.isValid(id)) {
+            return NextResponse.json({ message: "Invalid feedback ID." }, { status: 400 });
         }
 
-        softdeletedFeedback.isSoftDeleted = true;
-        await softdeletedFeedback.save();
-        return NextResponse.json({ message: `Feedback soft deleted` }, { status: 200 });
+        const result = await Feedback.updateOne({ _id: id }, { $set: { isSoftDeleted: true } });
+        if (!result.matchedCount) {
+            return NextResponse.json({ message: "Feedback not found." }, { status: 404 });
+        }
 
-    } catch (error: unknown) {
-        return handleError(error)
+        return NextResponse.json({ message: "Feedback archived." });
+    } catch (error) {
+        return handleError(error);
     }
 }

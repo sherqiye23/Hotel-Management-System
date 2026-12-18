@@ -1,27 +1,32 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
-import { MyJwtPayload } from "../types/jwtType";
-
-const SECRET = process.env.JWT_SECRET!;
+import { Types } from "mongoose";
+import { connect } from "@/src/dbConfig/dbConfig";
+import User from "@/src/models/userModel";
+import type { MyJwtPayload } from "@/src/types/jwtType";
 
 export async function verifyAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("accessToken")?.value;
-
-  if (!token) {
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    const decoded = jwt.verify(token, SECRET) as MyJwtPayload;
-
-    if (!decoded.isAdmin) {
-      return NextResponse.json({ message: "You are not admin" }, { status: 403 });
+    const token = (await cookies()).get("accessToken")?.value;
+    const secret = process.env.JWT_SECRET;
+    if (!token || !secret) {
+        return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
 
-    return decoded;
-  } catch (err) {
-    return NextResponse.json({ message: "Token is invalid" }, { status: 401 });
-  }
+    let account: MyJwtPayload;
+    try {
+        account = jwt.verify(token, secret) as MyJwtPayload;
+        if (typeof account.id !== "string" || !Types.ObjectId.isValid(account.id)) {
+            return NextResponse.json({ message: "Invalid session." }, { status: 401 });
+        }
+    } catch {
+        return NextResponse.json({ message: "Invalid session." }, { status: 401 });
+    }
+
+    await connect();
+    if (!await User.exists({ _id: account.id, isAdmin: true })) {
+        return NextResponse.json({ message: "Administrator access required." }, { status: 403 });
+    }
+
+    return { ...account, isAdmin: true };
 }

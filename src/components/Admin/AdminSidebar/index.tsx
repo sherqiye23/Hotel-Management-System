@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BedDouble, LayoutDashboard } from 'lucide-react';
+import { BedDouble, LayoutDashboard, MessagesSquare, Users } from 'lucide-react';
 
 const links = [
     { href: '/admin/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
     { href: '/admin/tables/rooms', label: 'Rooms', Icon: BedDouble },
+    { href: '/admin/tables/users', label: 'Users', Icon: Users },
+    { href: '/admin/tables/feedback', label: 'Feedback', Icon: MessagesSquare },
 ];
 
 export default function AdminSidebar() {
@@ -14,7 +16,7 @@ export default function AdminSidebar() {
 
     return (
         <nav aria-label="Admin navigation" className="self-start rounded-xl border border-gray-200 bg-white p-3 md:sticky md:top-24">
-            <ul className="flex gap-2 md:flex-col">
+            <ul className="flex flex-wrap gap-2 md:flex-col">
                 {links.map(({ href, label, Icon }) => (
                     <li key={href}>
                         <Link

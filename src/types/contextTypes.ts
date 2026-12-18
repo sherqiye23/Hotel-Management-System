@@ -40,6 +40,7 @@ type IRatingStateItem = IRatingContextType | {
 
 export interface UserInfoContextType extends RegisterRequest {
     _id: string;
+    isAdmin: boolean;
     reservedRooms: IReservationContextType[],
     ratings: IRatingStateItem[]
 };

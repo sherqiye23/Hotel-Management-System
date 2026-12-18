@@ -1,35 +1,33 @@
-import Link from 'next/link'
+'use client';
 
-// users, rooms, reservations, feedbacks
-const AdminSidebar = () => {
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { BedDouble, LayoutDashboard } from 'lucide-react';
+
+const links = [
+    { href: '/admin/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+    { href: '/admin/tables/rooms', label: 'Rooms', Icon: BedDouble },
+];
+
+export default function AdminSidebar() {
+    const pathname = usePathname();
+
     return (
-        <div className="rounded-xl p-4 sticky top-20 self-start h-[88vh]">
-            <h2 className="text-xl font-bold mb-6">
-                <div className='flex justify-center sm:justify-start gap-1'>
-                    <span>👩‍💼</span>
-                    <span className='hidden sm:block whitespace-nowrap'>Admin Panel</span>
-                </div>
-            </h2>
-            <ul className="space-y-4">
-                <li>
-                    <Link href="/admin/dashboard">
-                        <div className='flex justify-center sm:justify-start gap-1'>
-                            <span>📊</span>
-                            <span className='hidden sm:block'>Dashboard</span>
-                        </div>
-                    </Link>
-                </li>
-                <li>
-                    <Link href="/admin/tables/users">
-                        <div className='flex justify-center sm:justify-start gap-1'>
-                            <span>👤</span>
-                            <span className='hidden sm:block'>Users</span>
-                        </div>
-                    </Link>
-                </li>
+        <nav aria-label="Admin navigation" className="self-start rounded-xl border border-gray-200 bg-white p-3 md:sticky md:top-24">
+            <ul className="flex gap-2 md:flex-col">
+                {links.map(({ href, label, Icon }) => (
+                    <li key={href}>
+                        <Link
+                            href={href}
+                            aria-current={pathname === href ? 'page' : undefined}
+                            className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-sky-50 aria-[current=page]:text-sky-800"
+                        >
+                            <Icon className="size-4 shrink-0" aria-hidden="true" />
+                            {label}
+                        </Link>
+                    </li>
+                ))}
             </ul>
-        </div>
-    )
+        </nav>
+    );
 }
-
-export default AdminSidebar

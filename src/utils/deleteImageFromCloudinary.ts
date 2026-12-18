@@ -6,12 +6,13 @@ export async function deleteImageFromCloudinary(shortUrl: string): Promise<void>
     if (!shortUrl) return;
 
     try {
-        const lastDotIndex = shortUrl.lastIndexOf('.');
-        const publicId = lastDotIndex !== -1 
-            ? shortUrl.substring(0, lastDotIndex) 
-            : shortUrl;
+        const uploadPath = shortUrl.replace(/^.*\/upload\//, "");
+        const publicId = uploadPath
+            .split(/[?#]/, 1)[0]
+            .replace(/^v\d+\//, "")
+            .replace(/\.[^./]+$/, "");
 
-        await cloudinary.uploader.destroy(publicId);
+        await cloudinary.uploader.destroy(decodeURIComponent(publicId));
         
     } catch (err) {
         console.error("Cloudinary delete error:", err);

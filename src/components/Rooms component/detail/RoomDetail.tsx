@@ -15,7 +15,6 @@ import { handleFormError } from "@/src/utils/handleFormError";
 import { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { ResData } from "@/src/app/(main)/rooms/[roomname]/page";
 import { useMyContext } from "@/src/context/UserInfoContext";
-import { IRatingContextType, UserInfoContextType } from "@/src/types/contextTypes";
 
 type Props = {
   setReservationData: React.Dispatch<React.SetStateAction<ResData>>;
@@ -44,56 +43,33 @@ export default function RoomDetail({ setShowPayment, setReservationData }: Props
   const [postReservation] = usePostReservationMutation()
   const [rateRoom] = useRateRoomMutation()
 
-  // rating finded and clicked
   const [hoveredStar, setHoveredStar] = useState<number | null>(null);
-  const [findedRating, setFindedRating] = useState<IRatingContextType | { _id: string; userId: string; value: number; roomId: { _id: string } } | null>(null);
-
-  useEffect(() => {
-    if (userInfo && room) {
-      const rating = userInfo.ratings?.find(
-        (r) => r.roomId?._id && room?.id && r.roomId._id.toString() === room.id.toString()
-      ) || null;
-      setFindedRating(rating);
-      console.log(rating);
-    }
-  }, [userInfo, room]);
-
+  const currentRating = userInfo?.ratings.find(
+    (rating) => rating.roomId?._id && String(rating.roomId._id) === room?.id
+  );
 
   const onClickFunctionRating = async (value: number) => {
     if (!room || !userInfo) return;
 
     try {
-      const resData = await rateRoom({ id: room.id, ratingBody: { value } }).unwrap();
-      const updatedRating = resData.message;
+      const response = await rateRoom({ id: room.id, ratingBody: { value } }).unwrap();
+      const savedRating = "message" in response ? response.message : response.newRating;
+      const rating = {
+        ...savedRating,
+        roomId: { _id: String(room.id), name: room.name, slug: room.slug, images: room.images },
+      };
 
-      setUserInfo((prev: UserInfoContextType | null) => {
-        if (!prev) return prev;
+      setUserInfo((prev) => {
+        if (!prev || prev._id !== userInfo._id) return prev;
 
-        const existingIndex = prev.ratings.findIndex(
-          r => r.roomId._id === room.id
-        );
-
-        let newRatings;
-        if (existingIndex >= 0) {
-          newRatings = [...prev.ratings];
-          newRatings[existingIndex] = {
-            ...newRatings[existingIndex],
-            value: updatedRating.value,
-          };
-        } else {
-          newRatings = [...prev.ratings, {
-            _id: updatedRating._id,
-            userId: updatedRating.userId,
-            value: updatedRating.value,
-            roomId: { _id: room.id }
-          }];
-        }
-
-        return { ...prev, ratings: newRatings };
+        const ratings = prev.ratings.some((item) => item._id === rating._id)
+          ? prev.ratings.map((item) => item._id === rating._id ? rating : item)
+          : [rating, ...prev.ratings];
+        return { ...prev, ratings };
       });
     } catch (error: unknown) {
-      const err = error as FetchBaseQueryError;
-      if ("status" in err && (err.status === 401 || err.status === 403)) {
+      const status = (error as FetchBaseQueryError | undefined)?.status;
+      if (status === 401 || status === 403) {
         router.push("/login");
         return;
       }
@@ -224,7 +200,7 @@ export default function RoomDetail({ setShowPayment, setReservationData }: Props
               className={
                 (hoveredStar !== null
                   ? star <= hoveredStar
-                  : star <= (findedRating?.value ?? 0))
+                  : star <= (currentRating?.value ?? 0))
                   ? "text-yellow-400 fill-yellow-400 cursor-pointer"
                   : "text-gray-300 cursor-pointer"
               }

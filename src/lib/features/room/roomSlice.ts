@@ -1,6 +1,13 @@
 import { IRoom } from "@/src/types/modelTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
+type SavedRating = {
+    _id: string;
+    userId: string;
+    value: number;
+    createdAt: string;
+};
+
 export const roomsApi = createApi({
     reducerPath: "roomsApi",
     baseQuery: fetchBaseQuery({
@@ -42,13 +49,14 @@ export const roomsApi = createApi({
             }),
         }),
         // patch requests
-        rateRoom: builder.mutation({
+        rateRoom: builder.mutation<{ message: SavedRating } | { newRating: SavedRating }, { id: string; ratingBody: { value: number } }>({
             query: ({ id, ratingBody }) => ({
                 url: `patch/rate/${id}`,
                 method: 'PATCH',
                 body: ratingBody,
                 headers: { 'Content-Type': 'application/json' }
             }),
+            invalidatesTags: (_result, error) => error ? [] : ['Room'],
         }),
         patchRoom: builder.mutation({
             query: ({ id, patchBody }) => ({

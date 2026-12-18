@@ -7,6 +7,7 @@ import { useMyContext } from '@/src/context/UserInfoContext';
 import ProfileTabButton from './ProfileTabButton';
 import Loader from '../Loader';
 import UserReservations from './UserReservations';
+import UserRatings from './UserRatings';
 import { useRouter } from 'next/navigation';
 import NotFoundPage from '@/src/app/not-found';
 import { UserSettings } from './UserSettings';
@@ -19,8 +20,7 @@ export default function ProfileTabs() {
     if (!isLoading && !userInfo?._id) {
       router.push('/login');
     }
-  }, [isLoading, userInfo])
-  console.log(activeTab);
+  }, [isLoading, router, userInfo?._id]);
 
   return (
     <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
@@ -57,7 +57,7 @@ export default function ProfileTabs() {
           ) : activeTab == 'reservations' ? (
             <UserReservations reservations={userInfo?.reservedRooms ?? []} />
           ) : activeTab == 'ratings' ? (
-            <div>Ratings</div>
+            <UserRatings ratings={userInfo?.ratings ?? []} />
           ) : activeTab == 'settings' ? (
             <UserSettings />
           ) : <NotFoundPage />

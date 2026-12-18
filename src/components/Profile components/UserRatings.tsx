@@ -1,71 +1,70 @@
-import React from 'react';
-import { FaStar } from 'react-icons/fa';
+import Image from 'next/image';
 import Link from 'next/link';
-import { IRatingProfile } from '@/src/types/modelTypes';
+import { FaStar } from 'react-icons/fa';
+import { cloudinaryUrl } from '@/src/lib/urls';
 
-interface UserRatingsProps {
-    ratings: IRatingProfile[];
+interface UserRating {
+    _id: string;
+    value: number;
+    createdAt?: string | Date;
+    roomId: {
+        name?: string;
+        slug?: string;
+        images?: string[];
+        isSoftDeleted?: boolean;
+    } | { _id: string } | null;
 }
 
-const StarRating: React.FC<{ value: number }> = ({ value }) => {
-    const stars = Array.from({ length: 5 }, (_, index) => (
-        <FaStar
-            key={index}
-            className={`w-5 h-5 ${index < value ? 'text-yellow-400' : 'text-gray-300'}`}
-        />
-    ));
-    return <div className="flex">{stars}</div>;
-};
-
-const UserRatings: React.FC<UserRatingsProps> = ({ ratings }) => {
+export default function UserRatings({ ratings }: { ratings: UserRating[] }) {
     if (ratings.length === 0) {
         return (
-            <div className="p-6 text-center text-gray-500 bg-white rounded-lg shadow-inner">
-                You haven't **rated any rooms** yet.
-            </div>
+            <p className="p-6 text-center text-gray-500 bg-white rounded-lg shadow-inner">
+                You haven&apos;t rated any rooms yet.
+            </p>
         );
     }
 
     return (
-        <div className="grid gap-6 md:grid-cols-2">
-            {ratings.map((rating) => (
-                <Link
-                    href={`/rooms/${rating.roomId.slug}`}
-                    key={String(rating._id)}
-                    className="block p-5 bg-white border border-gray-200 rounded-xl shadow-md transition duration-300 hover:shadow-lg hover:border-blue-400"
-                >
-                    <div className="flex items-start">
-                        {rating.roomId.images.length > 0 && (
-                            <img
-                                src={rating.roomId.images[0]}
-                                alt={rating.roomId.name}
-                                className="object-cover w-16 h-16 mr-4 rounded-lg"
-                                onError={(e) => { (e.target as HTMLImageElement).src = '/default-room.jpg'; }}
+        <ul className="grid gap-6 md:grid-cols-2">
+            {ratings.map(({ _id, roomId, value, createdAt }) => {
+                const room = roomId && 'name' in roomId ? roomId : null;
+                const imageId = room?.images?.[0];
+                const title = room?.name ?? 'Room unavailable';
+
+                return (
+                    <li key={_id} className="flex items-start gap-4 p-5 bg-white border border-gray-200 rounded-xl shadow-md">
+                        {imageId && (
+                            <Image
+                                src={/^https?:\/\//i.test(imageId) ? imageId : cloudinaryUrl + imageId}
+                                alt=""
+                                width={64}
+                                height={64}
+                                className="size-16 rounded-lg object-cover"
                             />
                         )}
-
                         <div>
-                            <h3 className="mb-1 text-lg font-semibold text-gray-900 hover:text-blue-600 transition">
-                                {rating.roomId.name}
+                            <h3 className="mb-1 text-lg font-semibold text-gray-900">
+                                {room?.slug && !room.isSoftDeleted ? (
+                                    <Link href={`/rooms/${room.slug}`} className="hover:text-blue-600 hover:underline">
+                                        {title}
+                                    </Link>
+                                ) : title}
                             </h3>
-                            <div className="flex items-center mb-2">
-                                <StarRating value={rating.value} />
-                                <span className="ml-2 text-sm font-medium text-gray-600">
-                                    ({rating.value} / 5)
+                            <div className="mb-2 flex items-center gap-2">
+                                <span className="flex" aria-hidden="true">
+                                    {[1, 2, 3, 4, 5].map((star) => (
+                                        <FaStar key={star} className={star <= value ? 'text-yellow-500' : 'text-gray-300'} />
+                                    ))}
                                 </span>
+                                <span className="text-sm text-gray-600">{value} / 5</span>
                             </div>
-                            <p className="text-sm text-gray-500">
-                                Rated On: {new Date(rating.createdAt).toLocaleDateString()}
-                            </p>
-                            <p className="mt-2 text-xs text-blue-500">
-                                Go to room for details &rarr;
-                            </p>
+                            {createdAt && (
+                                <p className="text-sm text-gray-500">Rated on {new Date(createdAt).toLocaleDateString()}</p>
+                            )}
                         </div>
-                    </div>
-                </Link>
-            ))}
-        </div>
+                    </li>
+                );
+            })}
+        </ul>
     );
-};
-
-export default UserRatings;
+}

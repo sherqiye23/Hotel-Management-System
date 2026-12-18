@@ -1,6 +1,7 @@
 import "server-only";
 import Reservation from "@/src/models/reservationModel";
 import { reservationPaymentStatus } from "@/src/lib/reservations";
+import { adminRefundAction } from "@/src/lib/adminReservationRefunds";
 import type { AdminReservation, IReservation, IUser, IRoom } from "@/src/types/modelTypes";
 
 type ReservationRecord = Omit<IReservation, "userId" | "roomId"> & {
@@ -10,7 +11,7 @@ type ReservationRecord = Omit<IReservation, "userId" | "roomId"> & {
 
 export async function listAdminReservations(archived: boolean): Promise<AdminReservation[]> {
     const reservations = await Reservation.find({ isSoftDeleted: archived ? true : { $ne: true } })
-        .select("+paymentStartedAt +stripePaymentIntentId +refundStatus")
+        .select("+paymentStartedAt +stripePaymentIntentId +stripeRefundId +refundStatus +adminCancellation")
         .populate("userId", "firstname lastname email -_id")
         .populate("roomId", "name -_id")
         .sort({ createdAt: -1, _id: -1 })
@@ -32,6 +33,8 @@ export async function listAdminReservations(archived: boolean): Promise<AdminRes
             remainingAmount: reservation.remainingAmount ?? 0,
             paymentStarted,
             canCancel: !archived && !paymentStarted && (status === "pending" || status === "expired"),
+            refundAction: adminRefundAction(reservation),
+            cancellationReason: reservation.adminCancellation?.reason,
         };
     });
 }

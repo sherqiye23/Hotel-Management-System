@@ -1,4 +1,4 @@
-import type { AdminReservation, ReservationPaymentStatus } from "@/src/types/modelTypes";
+import type { AdminReservation, RefundStatus, ReservationPaymentStatus } from "@/src/types/modelTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
 export type RoomHold = { reservationId: string; depositPaid: number; expiresAt: string };
@@ -6,7 +6,7 @@ export type RoomHold = { reservationId: string; depositPaid: number; expiresAt: 
 const baseQuery = fetchBaseQuery({ baseUrl: "/api/" });
 const sessionEndpoints = new Set([
     "postReservation", "createPaymentIntent", "getByIdReservation",
-    "getAllReservation", "getAllSoftDeletedReservation", "softDeleteReservation",
+    "getAllReservation", "getAllSoftDeletedReservation", "softDeleteReservation", "cancelAndRefundReservation",
 ]);
 
 export const reservationApi = createApi({
@@ -49,10 +49,22 @@ export const reservationApi = createApi({
             // A stale cancellation can conflict with a payment that has since started.
             invalidatesTags: (_result, error) => !error || error.status === 409 ? ["Reservation"] : [],
         }),
+        cancelAndRefundReservation: builder.mutation<
+            { message: string; refundStatus: RefundStatus },
+            { id: string; reason?: string }
+        >({
+            query: ({ id, reason }) => ({
+                url: "reservation/post/cancel-and-refund/" + id,
+                method: "POST",
+                body: { reason },
+            }),
+            invalidatesTags: (_result, error) => !error || error.status === 409 || error.status === 502 ? ["Reservation"] : [],
+        }),
     }),
 });
 
 export const {
     useGetAllReservationQuery, useGetAllSoftDeletedReservationQuery, useGetByIdReservationQuery,
     usePostReservationMutation, useCreatePaymentIntentMutation, useDeleteReservationMutation, useSoftDeleteReservationMutation,
+    useCancelAndRefundReservationMutation,
 } = reservationApi;

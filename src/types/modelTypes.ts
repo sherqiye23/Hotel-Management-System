@@ -79,6 +79,8 @@ export interface AdminReservation {
     remainingAmount: number;
     paymentStarted: boolean;
     canCancel: boolean;
+    refundAction: "cancel" | "retry" | null;
+    cancellationReason?: string;
 }
 
 export interface IRating extends Document {
@@ -111,6 +113,12 @@ export interface IReservation extends Document {
     stripePaymentIntentId?: string;
     stripeRefundId?: string;
     refundStatus?: RefundStatus;
+    adminCancellation?: {
+        cancelledAt: Date;
+        adminId: mongoose.Types.ObjectId;
+        reason: string;
+        depositCents: number;
+    };
     confirmationEmailClaimedAt?: Date;
 }
 

@@ -19,6 +19,15 @@ const reservationSchema = new mongoose.Schema<IReservation>(
         stripePaymentIntentId: { type: String, select: false, index: { unique: true, sparse: true } },
         stripeRefundId: { type: String, select: false },
         refundStatus: { type: String, enum: ["pending", "succeeded", "failed"], select: false },
+        adminCancellation: {
+            type: new mongoose.Schema({
+                cancelledAt: { type: Date, required: true },
+                adminId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+                reason: { type: String, required: true },
+                depositCents: { type: Number, required: true, min: 1 },
+            }, { _id: false }),
+            select: false,
+        },
         confirmationEmailClaimedAt: { type: Date, select: false },
     },
     { timestamps: { createdAt: true, updatedAt: false } }

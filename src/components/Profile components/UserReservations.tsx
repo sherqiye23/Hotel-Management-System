@@ -1,97 +1,96 @@
-import React from 'react';
-import { FaCalendarCheck, FaEuroSign } from 'react-icons/fa';
-import { IoIosCloseCircle } from "react-icons/io";
-import { IReservationProfile } from '@/src/types/modelTypes';
-import { useRouter } from 'next/navigation';
-import { IoLogoUsd } from "react-icons/io5";
-import { IReservationContextType } from '@/src/types/contextTypes';
+import { useEffect, useId } from "react";
+import Link from "next/link";
+import { useMyContext } from "@/src/context/UserInfoContext";
+import type { IReservationContextType, UserInfoContextType } from "@/src/types/contextTypes";
+import type { RefundStatus } from "@/src/types/modelTypes";
 
-interface UserReservationsProps {
-    reservations: IReservationContextType[];
-}
-
-const getStatusColor = (status: IReservationProfile['status']): string => {
-    switch (status) {
-        case 'confirmed':
-            return 'text-green-600 bg-green-100';
-        case 'pending':
-            return 'text-yellow-600 bg-yellow-100';
-        case 'cancelled':
-            return 'text-red-600 bg-red-100';
-        default:
-            return 'text-gray-600 bg-gray-100';
-    }
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Baku" });
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const reservationLabels = {
+    confirmed: { text: "Confirmed", style: "bg-green-100 text-green-800" },
+    pending: { text: "Pending", style: "bg-amber-100 text-amber-800" },
+    cancelled: { text: "Cancelled", style: "bg-gray-100 text-gray-700" },
+};
+const refundLabels: Record<RefundStatus, { text: string; style: string }> = {
+    pending: { text: "Refund pending", style: "bg-amber-100 text-amber-800" },
+    succeeded: { text: "Deposit refunded", style: "bg-sky-100 text-sky-800" },
+    failed: { text: "Refund needs attention", style: "bg-red-100 text-red-800" },
 };
 
-const getReservationClass = (reservationDate: Date) => {
-    return new Date(reservationDate) < new Date()
-        ? 'bg-gray-50 opacity-60'
-        : 'bg-white';
-}
+export default function UserReservations({ reservations }: { reservations: IReservationContextType[] }) {
+    const heading = useId();
+    const { userInfo, setUserInfo } = useMyContext();
+    const userId = userInfo?._id;
 
-const UserReservations: React.FC<UserReservationsProps> = ({ reservations }) => {
-    const router = useRouter();
+    useEffect(() => {
+        if (!userId) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+
+        async function refreshReservations() {
+            let response = await fetch("/api/user/get/user", { signal });
+            if (response.status === 401) {
+                const refresh = await fetch("/api/user/post/refresh-token", { method: "POST", signal });
+                if (refresh.ok) response = await fetch("/api/user/get/user", { signal });
+            }
+            if (!response.ok) return;
+            const account: UserInfoContextType = await response.json();
+            setUserInfo((previous) => previous?._id === account._id
+                ? { ...previous, reservedRooms: account.reservedRooms }
+                : previous);
+        }
+
+        void refreshReservations().catch(() => {});
+        return () => controller.abort();
+    }, [userId, setUserInfo]);
+
+    if (reservations.length === 0) {
+        return <p className="rounded-lg bg-white p-6 text-center text-gray-500 shadow-inner">You currently have no reservations.</p>;
+    }
 
     return (
-        reservations.length === 0 ? (
-            <div className="p-6 text-center text-gray-500 bg-white rounded-lg shadow-inner">
-                You currently have no reservations
-            </div>
-        ) : (
-            <div className="grid gap-6">
-                {reservations.map((res) => (
-                    <div
-                        key={String(res._id)}
-                        onClick={() => router.push(`/rooms/${res.roomId.slug}`)}
-                        className={`cursor-pointer flex flex-col overflow-hidden rounded-xl shadow-md border-gray-200 transition duration-300 md:flex-row ${getReservationClass(res.endReservedTime)}`}>
-                        <div className="flex-1 p-5">
-                            <div className='flex flex-col md:flex-row gap-2'>
-                                <h3 className="mb-2 text-xl font-semibold text-gray-900">
-                                    {res.roomId.name}
+        <section aria-labelledby={heading}>
+            <h2 id={heading} className="sr-only">My reservations</h2>
+            <ul className="grid gap-4">
+                {reservations.map((reservation) => {
+                    const id = String(reservation._id);
+                    const status = reservationLabels[reservation.status];
+                    const refund = reservation.refundStatus && refundLabels[reservation.refundStatus];
+                    const roomName = reservation.roomId?.name || "Room unavailable";
+                    return (
+                        <li key={id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-lg font-semibold text-gray-900">
+                                    {reservation.roomId?.slug ? (
+                                        <Link href={"/rooms/" + encodeURIComponent(reservation.roomId.slug)} className="hover:underline">{roomName}</Link>
+                                    ) : roomName}
                                 </h3>
-                                <div
-                                    className={`px-3 text-sm font-semibold capitalize rounded-full flex items-center justify-center ${getStatusColor(res.status)}`}
-                                >
-                                    {res.status}
+                                <div className="flex flex-wrap gap-2">
+                                    <span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + status.style}>{status.text}</span>
+                                    {refund && <span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + refund.style}>{refund.text}</span>}
                                 </div>
                             </div>
-
-                            <p className="mb-4 text-sm text-gray-500">
-                                <strong>Created: </strong>{new Date(res.createdAt).toLocaleDateString()}
-                            </p>
-
-                            <div className="grid grid-cols-2 gap-3 mb-4 text-sm">
-
-                                <div className="flex items-center text-gray-700">
-                                    <FaCalendarCheck className="w-4 h-4 mr-2 text-blue-500" />
-                                    <strong>Check-in: </strong>
-                                    <span className='ml-1'>{new Date(res.startReservedTime).toLocaleString("az-AZ", { timeZone: "Asia/Baku" })}</span>
-                                </div>
-
-                                <div className="flex items-center text-gray-700">
-                                    <IoIosCloseCircle className="w-4 h-4 mr-2 text-blue-500" />
-                                    <strong>Check-out: </strong><span className='ml-1'>{new Date(res.endReservedTime
-
-                                    ).toLocaleString("az-AZ", { timeZone: "Asia/Baku" })}</span>
-                                </div>
-
-                                <div className="flex items-center text-gray-700">
-                                    <IoLogoUsd className="w-4 h-4 mr-2 text-indigo-500" />
-                                    <strong>Deposit: </strong><span className='ml-1'>${res.depositPaid}</span>
-                                </div>
-
-                                <div className="flex items-center text-gray-700">
-                                    <IoLogoUsd className="w-4 h-4 mr-2 text-indigo-500" />
-                                    <strong>Remaining: </strong><span className='ml-1'>${res.remainingAmount.toFixed(2)}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-        )
+                            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                                <div><dt className="text-gray-600">Check-in</dt><dd>{dateFormat.format(new Date(reservation.startReservedTime))}</dd></div>
+                                <div><dt className="text-gray-600">Check-out</dt><dd>{dateFormat.format(new Date(reservation.endReservedTime))}</dd></div>
+                                <div><dt className="text-gray-600">Deposit</dt><dd>{currency.format(reservation.depositPaid)}</dd></div>
+                                {reservation.status === "confirmed" && (
+                                    <div><dt className="text-gray-600">Remaining</dt><dd>{currency.format(reservation.remainingAmount)}</dd></div>
+                                )}
+                            </dl>
+                            {reservation.status === "cancelled" && reservation.cancellationReason && (
+                                <dl className="mt-4 rounded-lg bg-gray-50 p-3 text-sm">
+                                    <dt className="font-medium text-gray-900">Cancellation reason</dt>
+                                    <dd className="mt-1 whitespace-pre-wrap wrap-break-word text-gray-700">{reservation.cancellationReason}</dd>
+                                </dl>
+                            )}
+                            {refund && (
+                                <Link href={"/success?reservationId=" + id} className="mt-4 inline-block text-sm font-medium text-sky-800 underline">View refund status</Link>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
     );
-};
-
-export default UserReservations;
+}

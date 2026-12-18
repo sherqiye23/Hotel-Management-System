@@ -73,7 +73,7 @@
                     "User"
                 ],
                 "summary": "Get current user info",
-                "description": "Returns the currently authenticated user info, excluding the password",
+                "description": "Returns the current profile and owned reservations, including any recorded cancellation reasons.",
                 "responses": {
                     "200": {
                         "description": "User found",
@@ -1928,6 +1928,96 @@
                     }
                 }
             }
+        },
+        "/api/reservation/post/cancel-and-refund/{id}": {
+            "post": {
+                "tags": [
+                    "Reservation"
+                ],
+                "summary": "Cancel an upcoming paid reservation and refund the full deposit",
+                "description": "An administrator must supply a reason for the initial cancellation. The same endpoint can retry an unfinished refund submission. Already-submitted refunds are reused.",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "reason": {
+                                        "type": "string",
+                                        "minLength": 3,
+                                        "maxLength": 300,
+                                        "description": "Required when first cancelling the reservation."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Cancellation and refund status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "refundStatus": {
+                                            "type": "string",
+                                            "enum": [
+                                                "pending",
+                                                "succeeded",
+                                                "failed"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "refundStatus"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid reservation ID or cancellation reason"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "404": {
+                        "description": "Reservation not found"
+                    },
+                    "409": {
+                        "description": "Reservation or payment cannot be cancelled through this operation"
+                    },
+                    "502": {
+                        "description": "Stripe verification or refund submission could not finish"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -2052,6 +2142,22 @@
                     "canCancel": {
                         "type": "boolean",
                         "description": "Whether the admin can cancel the reservation without affecting a payment."
+                    },
+                    "refundAction": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "cancel",
+                            "retry",
+                            null
+                        ],
+                        "description": "Available administrator action for a confirmed deposit, or for a refund submission that can be retried."
+                    },
+                    "cancellationReason": {
+                        "type": "string",
+                        "description": "Reason recorded by the administrator and shown to the reservation owner."
                     }
                 },
                 "required": [
@@ -2064,7 +2170,8 @@
                     "depositAmount",
                     "remainingAmount",
                     "paymentStarted",
-                    "canCancel"
+                    "canCancel",
+                    "refundAction"
                 ]
             }
         },

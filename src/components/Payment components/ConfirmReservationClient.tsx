@@ -11,11 +11,12 @@ const descriptions: Record<ReservationPaymentStatus["status"], { title: string; 
     confirmed: { title: "Reservation confirmed", body: "Your deposit has been received and your reservation is in your profile." },
     expired: { title: "Reservation hold expired", body: "These dates are available to other guests. If a late payment is received for an unavailable booking, the deposit will be refunded." },
     cancelled: { title: "Reservation cancelled", body: "Return to the room to select new dates." },
-    refund_pending: { title: "Refund in progress", body: "We could not confirm these dates. Stripe is returning the deposit to your original payment method." },
-    refunded: { title: "Deposit refunded", body: "The reservation was not confirmed. Stripe has processed the refund to your original payment method." },
+    refund_pending: { title: "Refund pending", body: "Your reservation is cancelled. Check this page for updates on the deposit refund." },
+    refunded: { title: "Deposit refunded", body: "Your reservation is cancelled. Stripe has processed the refund to your original payment method." },
     refund_failed: { title: "Refund needs attention", body: "Stripe could not complete the refund. Contact the hotel with your reservation ID." },
 };
 const terminal = new Set(["confirmed", "cancelled", "refunded", "refund_failed"]);
+const profileUpdates = new Set(["confirmed", "cancelled", "refund_pending", "refunded", "refund_failed"]);
 
 export default function ConfirmReservationClient({ reservationId }: { reservationId: string }) {
     const { setUserInfo } = useMyContext();
@@ -28,7 +29,7 @@ export default function ConfirmReservationClient({ reservationId }: { reservatio
     });
 
     useEffect(() => {
-        if (data?.status !== "confirmed") return;
+        if (!data || !profileUpdates.has(data.status)) return;
         const controller = new AbortController();
         fetch("/api/user/get/user", { signal: controller.signal })
             .then(async (response) => {
@@ -38,7 +39,7 @@ export default function ConfirmReservationClient({ reservationId }: { reservatio
             })
             .catch(() => {});
         return () => controller.abort();
-    }, [data?.status, setUserInfo]);
+    }, [data, setUserInfo]);
 
     const code = error && "status" in error ? error.status : undefined;
     const status = data && descriptions[data.status];
@@ -66,10 +67,10 @@ export default function ConfirmReservationClient({ reservationId }: { reservatio
             {data && <p className="break-all text-sm text-gray-600">Reservation {data.id}</p>}
 
             <div className="flex flex-wrap items-center gap-4 text-sm font-semibold text-sky-800">
-                {code === 401 ? <Link href="/login">Sign in</Link> : polling && code !== 404 && (
+                {code === 401 ? <Link href="/login">Sign in</Link> : code !== 404 && (
                     <button type="button" onClick={() => void refetch()} className="underline">Refresh status</button>
                 )}
-                {data?.status === "confirmed" && <Link href="/profile">View my reservations</Link>}
+                {data && profileUpdates.has(data.status) && <Link href="/profile">View my reservations</Link>}
                 {canRetry ? <Link href={backToRoom}>Select dates again</Link> : <Link href="/rooms">Browse rooms</Link>}
             </div>
         </section>

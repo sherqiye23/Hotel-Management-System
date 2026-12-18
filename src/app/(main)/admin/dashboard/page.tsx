@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, BedDouble, MessagesSquare, Users } from "lucide-react";
+import { ArrowRight, BedDouble, CalendarDays, MessagesSquare, Users } from "lucide-react";
 
 const destinations = [
     { href: "/admin/tables/rooms", label: "Manage rooms", description: "Manage room listings and photos.", Icon: BedDouble },
+    { href: "/admin/tables/reservations", label: "Manage reservations", description: "Review stays and deposit status.", Icon: CalendarDays },
     { href: "/admin/tables/users", label: "Manage users", description: "Find users and manage roles.", Icon: Users },
     { href: "/admin/tables/feedback", label: "Manage feedback", description: "Read, archive, and restore messages.", Icon: MessagesSquare },
 ];

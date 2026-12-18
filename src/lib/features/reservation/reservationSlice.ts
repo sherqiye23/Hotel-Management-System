@@ -1,10 +1,13 @@
-import type { IReservation, ReservationPaymentStatus } from "@/src/types/modelTypes";
+import type { AdminReservation, ReservationPaymentStatus } from "@/src/types/modelTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
 export type RoomHold = { reservationId: string; depositPaid: number; expiresAt: string };
 
 const baseQuery = fetchBaseQuery({ baseUrl: "/api/" });
-const sessionEndpoints = new Set(["postReservation", "createPaymentIntent", "getByIdReservation"]);
+const sessionEndpoints = new Set([
+    "postReservation", "createPaymentIntent", "getByIdReservation",
+    "getAllReservation", "getAllSoftDeletedReservation", "softDeleteReservation",
+]);
 
 export const reservationApi = createApi({
     reducerPath: "reservationApi",
@@ -17,13 +20,15 @@ export const reservationApi = createApi({
     },
     tagTypes: ["Reservation"],
     endpoints: (builder) => ({
-        getAllReservation: builder.query<IReservation[], void>({
+        getAllReservation: builder.query<AdminReservation[], void>({
             query: () => "reservation/get/getall",
             providesTags: ["Reservation"],
+            keepUnusedDataFor: 0,
         }),
-        getAllSoftDeletedReservation: builder.query<IReservation[], void>({
+        getAllSoftDeletedReservation: builder.query<AdminReservation[], void>({
             query: () => "reservation/get/getallsoftdeleted",
             providesTags: ["Reservation"],
+            keepUnusedDataFor: 0,
         }),
         getByIdReservation: builder.query<ReservationPaymentStatus, string>({
             query: (id) => "reservation/get/getbyid/" + id,
@@ -41,7 +46,8 @@ export const reservationApi = createApi({
         }),
         softDeleteReservation: builder.mutation<{ message: string }, string>({
             query: (id) => ({ url: "reservation/softdelete/" + id, method: "DELETE" }),
-            invalidatesTags: ["Reservation"],
+            // A stale cancellation can conflict with a payment that has since started.
+            invalidatesTags: (_result, error) => !error || error.status === 409 ? ["Reservation"] : [],
         }),
     }),
 });

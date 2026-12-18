@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BedDouble, LayoutDashboard, MessagesSquare, Users } from 'lucide-react';
+import { BedDouble, CalendarDays, LayoutDashboard, MessagesSquare, Users } from 'lucide-react';
 
 const links = [
     { href: '/admin/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
     { href: '/admin/tables/rooms', label: 'Rooms', Icon: BedDouble },
+    { href: '/admin/tables/reservations', label: 'Reservations', Icon: CalendarDays },
     { href: '/admin/tables/users', label: 'Users', Icon: Users },
     { href: '/admin/tables/feedback', label: 'Feedback', Icon: MessagesSquare },
 ];

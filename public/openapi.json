@@ -661,6 +661,9 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "Feedback description is required or Feedback description maximum 100 characters."
+                    },
                     "401": {
                         "description": "Token is invalid"
                     },
@@ -669,9 +672,6 @@
                     },
                     "404": {
                         "description": "Token or Feedback not found"
-                    },
-                    "400": {
-                        "description": "Feedback description is required or Feedback description maximum 100 characters."
                     },
                     "500": {
                         "description": "Server error"
@@ -707,6 +707,9 @@
                     "200": {
                         "description": "Feedback restored"
                     },
+                    "400": {
+                        "description": "Feedback already restored"
+                    },
                     "401": {
                         "description": "Token is invalid"
                     },
@@ -715,9 +718,6 @@
                     },
                     "404": {
                         "description": "Token or Feedback not found"
-                    },
-                    "400": {
-                        "description": "Feedback already restored"
                     },
                     "500": {
                         "description": "Server error"
@@ -947,7 +947,7 @@
                                         "type": "number",
                                         "format": "float",
                                         "description": "Yeni gecəlik qiymət (optional)",
-                                        "example": 189.50
+                                        "example": 189.5
                                     },
                                     "images": {
                                         "type": "array",
@@ -986,7 +986,7 @@
                                                 "name": "Updated Luxury Room",
                                                 "slug": "updated-luxury-room",
                                                 "description": "Updated room description.",
-                                                "pricePerNight": 189.50,
+                                                "pricePerNight": 189.5,
                                                 "images": [
                                                     "v1/room-images/new-url-1",
                                                     "v1/room-images/new-url-2"
@@ -1049,8 +1049,12 @@
                 "tags": [
                     "Reservation"
                 ],
-                "summary": "Post reservation",
-                "description": "Creates a reservation for a user on a specific room, validates dates, checks for overlaps, and sets status to pending.",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "summary": "Hold room dates for 15 minutes",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1059,25 +1063,19 @@
                                 "type": "object",
                                 "properties": {
                                     "roomId": {
-                                        "type": "string",
-                                        "description": "Room ID (roomId)"
-                                    },
-                                    "userId": {
-                                        "type": "string",
-                                        "description": "User ID"
+                                        "type": "string"
                                     },
                                     "startReservedTime": {
                                         "type": "string",
-                                        "format": "date-time"
+                                        "format": "date"
                                     },
                                     "endReservedTime": {
                                         "type": "string",
-                                        "format": "date-time"
+                                        "format": "date"
                                     }
                                 },
                                 "required": [
                                     "roomId",
-                                    "userId",
                                     "startReservedTime",
                                     "endReservedTime"
                                 ]
@@ -1086,8 +1084,8 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Reservation created successfully",
+                    "201": {
+                        "description": "Dates held",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1096,22 +1094,38 @@
                                         "reservationId": {
                                             "type": "string"
                                         },
-                                        "totalPrice": {
-                                            "type": "number"
+                                        "depositPaid": {
+                                            "type": "number",
+                                            "description": "USD"
+                                        },
+                                        "expiresAt": {
+                                            "type": "string",
+                                            "format": "date-time"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "reservationId",
+                                        "depositPaid",
+                                        "expiresAt"
+                                    ]
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Overlap or invalid data"
+                        "description": "Invalid room or date range"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
                     },
                     "404": {
-                        "description": "Room or User not found"
+                        "description": "Room not found"
                     },
-                    "500": {
-                        "description": "Server error"
+                    "409": {
+                        "description": "Availability or pricing changed"
+                    },
+                    "422": {
+                        "description": "Deposit outside the supported payment range"
                     }
                 }
             }
@@ -1121,8 +1135,8 @@
                 "tags": [
                     "Reservation"
                 ],
-                "summary": "Confirm a pending reservation",
-                "description": "Confirms a reservation after successful payment.",
+                "deprecated": true,
+                "summary": "Former client confirmation endpoint",
                 "parameters": [
                     {
                         "name": "id",
@@ -1130,39 +1144,109 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        },
-                        "description": "Reservation ID"
+                        }
                     }
                 ],
                 "responses": {
+                    "410": {
+                        "description": "Stripe confirms payments via webhook"
+                    }
+                }
+            }
+        },
+        "/api/reservation/get/getbyid/{id}": {
+            "get": {
+                "tags": [
+                    "Reservation"
+                ],
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "summary": "Read your reservation and refund status",
+                "responses": {
                     "200": {
-                        "description": "Reservation confirmed",
+                        "description": "Current reservation status",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "message": {
+                                        "id": {
                                             "type": "string"
+                                        },
+                                        "roomSlug": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "pending",
+                                                "confirmed",
+                                                "expired",
+                                                "cancelled",
+                                                "refund_pending",
+                                                "refunded",
+                                                "refund_failed"
+                                            ]
+                                        },
+                                        "depositPaid": {
+                                            "type": "number",
+                                            "description": "USD"
+                                        },
+                                        "expiresAt": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date-time"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "status",
+                                        "depositPaid",
+                                        "expiresAt"
+                                    ]
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Reservation not found or already finalized"
+                        "description": "Invalid reservation ID"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "404": {
+                        "description": "Reservation not found"
                     }
                 }
             }
         },
-        "/api/payment": {
+        "/api/create-payment-intent": {
             "post": {
                 "tags": [
                     "Payment"
                 ],
-                "summary": "Create Stripe PaymentIntent for a reservation",
-                "description": "Creates a Stripe PaymentIntent for a reservation and returns the client secret.",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "summary": "Create or reuse the PaymentIntent for your hold",
+                "description": "The deposit is calculated by the server. Pass only the reservation ID.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1171,25 +1255,19 @@
                                 "type": "object",
                                 "properties": {
                                     "reservationId": {
-                                        "type": "string",
-                                        "description": "Reservation ID"
-                                    },
-                                    "totalPrice": {
-                                        "type": "number",
-                                        "description": "Total price of the reservation"
+                                        "type": "string"
                                     }
                                 },
                                 "required": [
-                                    "id",
-                                    "totalPrice"
+                                    "reservationId"
                                 ]
                             }
                         }
                     }
                 },
                 "responses": {
-                    "201": {
-                        "description": "PaymentIntent created successfully",
+                    "200": {
+                        "description": "Checkout information",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1197,66 +1275,269 @@
                                     "properties": {
                                         "clientSecret": {
                                             "type": "string"
+                                        },
+                                        "depositPaid": {
+                                            "type": "number",
+                                            "description": "USD"
+                                        },
+                                        "expiresAt": {
+                                            "type": "string",
+                                            "format": "date-time"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "clientSecret",
+                                        "depositPaid",
+                                        "expiresAt"
+                                    ]
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "Reservation cannot be paid"
+                        "description": "Invalid reservation ID"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
                     },
                     "404": {
                         "description": "Reservation not found"
                     },
-                    "500": {
-                        "description": "Stripe PaymentIntent creation failed"
+                    "409": {
+                        "description": "Reservation is no longer payable"
+                    },
+                    "502": {
+                        "description": "Stripe is temporarily unavailable"
                     }
                 }
             }
         },
-        "components": {
-            "schemas": {
-                "User": {
-                    "type": "object",
-                    "properties": {
-                        "_id": {
+        "/api/webhooks": {
+            "post": {
+                "tags": [
+                    "Payment"
+                ],
+                "summary": "Receive signed Stripe payment and refund events",
+                "description": "Handles payment_intent.succeeded, refund.created, refund.updated and refund.failed.",
+                "parameters": [
+                    {
+                        "name": "Stripe-Signature",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
                             "type": "string"
-                        },
-                        "firstname": {
-                            "type": "string"
-                        },
-                        "lastname": {
-                            "type": "string"
-                        },
-                        "email": {
-                            "type": "string"
-                        },
-                        "isAdmin": {
-                            "type": "boolean"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
                         }
                     }
                 },
-                "Feedback": {
-                    "type": "object",
-                    "properties": {
-                        "_id": {
-                            "type": "string"
-                        },
-                        "description": {
-                            "type": "string"
-                        },
-                        "fromMail": {
-                            "type": "string"
-                        },
-                        "isRead": {
-                            "type": "boolean"
-                        },
-                        "isSoftDeleted": {
-                            "type": "boolean"
+                "responses": {
+                    "200": {
+                        "description": "Event received",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "received": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "received"
+                                    ]
+                                }
+                            }
                         }
+                    },
+                    "400": {
+                        "description": "Missing or invalid signature"
+                    },
+                    "500": {
+                        "description": "Event processing failed"
+                    },
+                    "503": {
+                        "description": "Webhook unavailable"
                     }
                 }
+            }
+        },
+        "/api/reservation/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Reservation"
+                ],
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "summary": "Delete an unpaid reservation",
+                "description": "Administrator access is required. Reservations with payment activity are retained.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reservation updated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid reservation ID"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Admin access required"
+                    },
+                    "404": {
+                        "description": "Reservation not found"
+                    },
+                    "409": {
+                        "description": "Reservation has payment activity"
+                    }
+                }
+            }
+        },
+        "/api/reservation/softdelete/{id}": {
+            "delete": {
+                "tags": [
+                    "Reservation"
+                ],
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "summary": "Cancel and hide an unpaid reservation",
+                "description": "Administrator access is required. Reservations with payment activity are retained.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reservation updated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid reservation ID"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Admin access required"
+                    },
+                    "404": {
+                        "description": "Reservation not found"
+                    },
+                    "409": {
+                        "description": "Reservation has payment activity"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "User": {
+                "type": "object",
+                "properties": {
+                    "_id": {
+                        "type": "string"
+                    },
+                    "firstname": {
+                        "type": "string"
+                    },
+                    "lastname": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "isAdmin": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "Feedback": {
+                "type": "object",
+                "properties": {
+                    "_id": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "fromMail": {
+                        "type": "string"
+                    },
+                    "isRead": {
+                        "type": "boolean"
+                    },
+                    "isSoftDeleted": {
+                        "type": "boolean"
+                    }
+                }
+            }
+        },
+        "securitySchemes": {
+            "accessToken": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "accessToken"
             }
         }
     }

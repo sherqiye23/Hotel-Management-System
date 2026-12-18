@@ -7,52 +7,37 @@ const reservationSchema = new mongoose.Schema<IReservation>(
     {
         roomId: { type: mongoose.Schema.Types.ObjectId, ref: "Room", required: true },
         userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-        startReservedTime: {
-            type: Date,
-            default: null,
-        },
-        endReservedTime: {
-            type: Date,
-            default: null,
-        },
+        startReservedTime: { type: Date, default: null },
+        endReservedTime: { type: Date, default: null },
         status: { type: String, enum: ["pending", "confirmed", "cancelled"], default: "pending" },
-        isSoftDeleted: {
-            type: Boolean,
-            default: false,
-        },
+        isSoftDeleted: { type: Boolean, default: false },
         endingStatusTime: { type: Date },
         depositPaid: { type: Number, default: 0 },
         remainingAmount: { type: Number, default: 0 },
+        managedHold: { type: Boolean, select: false },
+        paymentStartedAt: { type: Date, select: false },
+        stripePaymentIntentId: { type: String, select: false, index: { unique: true, sparse: true } },
+        stripeRefundId: { type: String, select: false },
+        refundStatus: { type: String, enum: ["pending", "succeeded", "failed"], select: false },
+        confirmationEmailClaimedAt: { type: Date, select: false },
     },
     { timestamps: { createdAt: true, updatedAt: false } }
-)
-
-reservationSchema.post(
-    "findOneAndDelete",
-    async function (reservation: HydratedDocument<IReservation> | null) {
-        if (!reservation) return;
-
-        const room = await Room.findById(reservation.roomId);
-        const user = await User.findById(reservation.userId);
-
-        const newRoomReservations = room.reservations.filter(
-            (res: mongoose.Schema.Types.ObjectId) =>
-                res.toString() !== reservation._id.toString()
-        );
-
-        const newUserReservations = user.reservedRooms.filter(
-            (res: mongoose.Schema.Types.ObjectId) =>
-                res.toString() !== reservation._id.toString()
-        );
-
-        room.reservations = newRoomReservations;
-        user.reservedRooms = newUserReservations;
-
-        await room.save();
-        await user.save();
-    }
 );
 
+reservationSchema.index({ roomId: 1, status: 1, endReservedTime: 1 });
 
-const Reservation = mongoose.models.Reservation || mongoose.model<IReservation>('Reservation', reservationSchema);
-export default Reservation
+reservationSchema.post("findOneAndDelete", async function (reservation: HydratedDocument<IReservation> | null) {
+    if (!reservation) return;
+    await Promise.all([
+        Room.updateOne({ _id: reservation.roomId }, {
+            $pull: {
+                reservations: reservation._id,
+                bookingSlots: { reservationId: reservation._id, state: { $ne: "confirmed" } },
+            },
+        }),
+        User.updateOne({ _id: reservation.userId }, { $pull: { reservedRooms: reservation._id } }),
+    ]);
+});
+
+const Reservation = mongoose.models.Reservation || mongoose.model<IReservation>("Reservation", reservationSchema);
+export default Reservation;

@@ -1,8 +1,16 @@
 import mongoose from "mongoose";
-import { IRoom } from "../types/modelTypes";
+import { IRoom, RoomBookingSlot } from "../types/modelTypes";
 import Reservation from "./reservationModel";
 import Rating from "./ratingModel";
 import User from "./userModel";
+
+const bookingSlotSchema = new mongoose.Schema<RoomBookingSlot>({
+    reservationId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    startReservedTime: { type: Date, required: true },
+    endReservedTime: { type: Date, required: true },
+    expiresAt: { type: Date, required: true },
+    state: { type: String, enum: ["held", "confirmed", "released"], required: true },
+}, { _id: false });
 
 const roomSchema = new mongoose.Schema<IRoom>(
     {
@@ -36,6 +44,7 @@ const roomSchema = new mongoose.Schema<IRoom>(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Reservation"
         }],
+        bookingSlots: { type: [bookingSlotSchema], select: false, default: undefined },
         ratings: [{
             type: mongoose.Schema.Types.ObjectId,
             ref: "Rating"

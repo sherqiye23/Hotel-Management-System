@@ -1,31 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
-import { handleError } from "@/src/utils/errorHandler";
+import { ValidationError } from "yup";
 import { reservationIdSchema } from "@/src/app/schemas/reservationSchema";
+import { connect } from "@/src/dbConfig/dbConfig";
+import { releaseRoomHold } from "@/src/lib/reservations";
 import Reservation from "@/src/models/reservationModel";
-import { Context } from "@/src/types/contextTypes";
+import type { Context } from "@/src/types/contextTypes";
+import { handleError } from "@/src/utils/errorHandler";
+import { verifyAdmin } from "@/src/utils/verifyAdmin";
 
-export async function DELETE(
-    request: NextRequest,
-    context: Context
-) {
+export async function DELETE(_request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await reservationIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const softdeletedReservation = await Reservation.findById(id)
-        if (!softdeletedReservation) {
-            return NextResponse.json({ message: "Reservation is not found" }, { status: 404 });
+        const { id } = await reservationIdSchema.validate(await context.params);
+        await connect();
+        const cancelled = await Reservation.findOneAndUpdate({
+            _id: id, status: { $ne: "confirmed" },
+            paymentStartedAt: { $exists: false }, stripePaymentIntentId: { $exists: false },
+        }, { $set: { status: "cancelled", isSoftDeleted: true, endingStatusTime: null } }, { new: true });
+
+        if (!cancelled) {
+            const exists = await Reservation.exists({ _id: id });
+            return NextResponse.json({
+                message: exists ? "Reservations with payment activity cannot be cancelled here." : "Reservation not found.",
+            }, { status: exists ? 409 : 404 });
         }
-        if (softdeletedReservation.isSoftDeleted) {
-            return NextResponse.json({ message: "Reservation already soft deleted" }, { status: 400 });
-        }
 
-        softdeletedReservation.isSoftDeleted = true;
-        await softdeletedReservation.save();
-        return NextResponse.json({ message: `Reservation soft deleted` }, { status: 200 });
-
-    } catch (error: unknown) {
-        return handleError(error)
+        await releaseRoomHold(cancelled);
+        return NextResponse.json({ message: "Reservation cancelled." });
+    } catch (error) {
+        if (error instanceof ValidationError) return NextResponse.json({ message: "Invalid reservation ID." }, { status: 400 });
+        return handleError(error);
     }
 }

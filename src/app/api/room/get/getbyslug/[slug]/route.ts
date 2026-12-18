@@ -1,13 +1,15 @@
 import { roomSlugSchema } from "@/src/app/schemas/roomSchemas";
 import Rating from "@/src/models/ratingModel";
-import Reservation from "@/src/models/reservationModel";
 import Room from "@/src/models/roomModel";
+import { connect } from "@/src/dbConfig/dbConfig";
+import { earliestCheckIn, listUnavailableDates } from "@/src/lib/reservations";
 import { ContextSlug } from "@/src/types/contextTypes";
+import type { IRoom } from "@/src/types/modelTypes";
 import { handleError } from "@/src/utils/errorHandler";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(
-    request: NextRequest,
+    _request: NextRequest,
     context: ContextSlug
 ) {
     try {
@@ -15,16 +17,16 @@ export async function GET(
         const validatedData = await roomSlugSchema.validate(reqBody, { abortEarly: false });
         const { slug } = validatedData;
 
-        const room = await Room.findOne({ slug, isSoftDeleted: false });
+        await connect();
+        const room = await Room.findOne({ slug, isSoftDeleted: false }).select("+bookingSlots").lean<IRoom>();
         if (!room) {
             return NextResponse.json({ message: 'Room not found' }, { status: 404 });
         }
 
-        const reservations = await Reservation.find({
-            roomId: room._id,
-            status: { $in: ["pending", "confirmed"] }
-        }).lean();
-        const ratings = await Rating.find({ roomId: room._id });
+        const [reservations, ratings] = await Promise.all([
+            listUnavailableDates(room._id, room.bookingSlots),
+            Rating.find({ roomId: room._id }),
+        ]);
 
         return NextResponse.json({
             id: room._id.toString(),
@@ -33,6 +35,7 @@ export async function GET(
             description: room.description,
             images: room.images,
             pricePerNight: room.pricePerNight,
+            earliestCheckIn: earliestCheckIn(),
             reservations,
             ratings,
             averageRating: room.averageRating,

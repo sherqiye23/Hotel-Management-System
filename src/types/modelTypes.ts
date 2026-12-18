@@ -42,6 +42,30 @@ export interface IRoom extends Document {
     ratingCount: number;
     isSoftDeleted: boolean;
     createdAt: Date
+    bookingSlots?: RoomBookingSlot[];
+}
+
+export interface RoomBookingSlot {
+    reservationId: mongoose.Types.ObjectId;
+    startReservedTime: Date;
+    endReservedTime: Date;
+    expiresAt: Date;
+    state: "held" | "confirmed" | "released";
+}
+
+export type RefundStatus = "pending" | "succeeded" | "failed";
+
+export interface ReservationAvailability {
+    startReservedTime: string;
+    endReservedTime: string;
+}
+
+export interface ReservationPaymentStatus {
+    id: string;
+    roomSlug?: string;
+    status: "pending" | "confirmed" | "expired" | "cancelled" | "refund_pending" | "refunded" | "refund_failed";
+    depositPaid: number;
+    expiresAt: string | null;
 }
 
 export interface IRating extends Document {
@@ -69,6 +93,12 @@ export interface IReservation extends Document {
     depositPaid: number;
     remainingAmount: number;
     createdAt: Date;
+    managedHold?: boolean;
+    paymentStartedAt?: Date;
+    stripePaymentIntentId?: string;
+    stripeRefundId?: string;
+    refundStatus?: RefundStatus;
+    confirmationEmailClaimedAt?: Date;
 }
 
 export interface IReservationProfile extends Document {

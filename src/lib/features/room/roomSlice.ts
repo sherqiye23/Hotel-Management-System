@@ -1,4 +1,4 @@
-import { IRoom } from "@/src/types/modelTypes";
+import { IRoom, ReservationAvailability } from "@/src/types/modelTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
 type SavedRating = {
@@ -6,6 +6,12 @@ type SavedRating = {
     userId: string;
     value: number;
     createdAt: string;
+};
+
+type RoomDetailResponse = Omit<IRoom, "reservations"> & {
+    id: string;
+    earliestCheckIn: string;
+    reservations: ReservationAvailability[];
 };
 
 const roomsBaseQuery = fetchBaseQuery({
@@ -51,7 +57,7 @@ export const roomsApi = createApi({
             query: (id) => `get/getbyid/${id}`,
             providesTags: ['Room'],
         }),
-        getBySlugRoom: builder.query<IRoom, string>({
+        getBySlugRoom: builder.query<RoomDetailResponse, string>({
             query: (slug) => `get/getbyslug/${slug}`,
             providesTags: ['Room'],
         }),

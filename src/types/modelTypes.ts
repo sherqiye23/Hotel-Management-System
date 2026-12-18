@@ -9,6 +9,13 @@ export interface IUser extends Document {
     reservedRooms: mongoose.Types.ObjectId[];
     ratings: mongoose.Types.ObjectId[];
     refreshToken: string;
+    sessionVersion?: number;
+    passwordReset?: PasswordResetState;
+}
+
+export interface PasswordResetState {
+    otp?: { nonce: string; hash: string; expiresAt: Date; attemptsRemaining: number };
+    grant?: { hash: string; expiresAt: Date };
 }
 
 export interface IUserProfile {

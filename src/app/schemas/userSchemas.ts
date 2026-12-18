@@ -36,6 +36,7 @@ export const registerSchema = Yup.object({
 export const loginSchema = Yup.object({
     email: Yup.string()
         .trim()
+        .lowercase()
         .email('Invalid email address')
         .required('Email is required'),
     password: Yup.string()
@@ -47,6 +48,7 @@ export const loginSchema = Yup.object({
 export const forgotPasswordSendOtpSchema = Yup.object({
     email: Yup.string()
         .trim()
+        .lowercase()
         .email('Invalid email address')
         .required('Email is required'),
 })
@@ -54,6 +56,7 @@ export const forgotPasswordSendOtpSchema = Yup.object({
 export const forgotPasswordVerifyOtpSchema = Yup.object({
     otpCode: Yup.string()
         .trim()
+        .matches(/^\d{6}$/, "Enter the six-digit code")
         .required("OTP is required"),
 });
 

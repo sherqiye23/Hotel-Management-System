@@ -1,51 +1,74 @@
-'use client'
-import { useState } from 'react';
-import InputEmailUI from './LoginUIs/InputEmailUI';
-import VerifyOtpUI, { OTPInfo } from './LoginUIs/VerifyOtpUI';
-import ResetPasswordUI from './LoginUIs/ResetPasswordUI';
-import LoginPageUI from './LoginUIs/LoginPageUI';
-import toast from 'react-hot-toast';
-import { useForgotPasswordSendOtpMutation, useForgotPasswordVerifyOtpMutation } from '@/src/lib/features/user/userSlice';
-import { handleFormError } from '@/src/utils/handleFormError';
+'use client';
 
-const LoginPageUIs = () => {
-    const [page, setPage] = useState<string>('')
-    const [email, setEmail] = useState<string>('')
-    const [resendTime, setResendTime] = useState<number>(30)
-    const [otpActivityTime, setOtpActivityTime] = useState<number>(5 * 60)
-    const [forgotPasswordVerifyOtp] = useForgotPasswordVerifyOtpMutation()
-    const [forgotPasswordSendOtp] = useForgotPasswordSendOtpMutation()
+import { useState } from "react";
+import toast from "react-hot-toast";
+import InputEmailUI from "./LoginUIs/InputEmailUI";
+import VerifyOtpUI, { type OTPInfo } from "./LoginUIs/VerifyOtpUI";
+import ResetPasswordUI from "./LoginUIs/ResetPasswordUI";
+import LoginPageUI from "./LoginUIs/LoginPageUI";
+import { useForgotPasswordSendOtpMutation, useForgotPasswordVerifyOtpMutation } from "@/src/lib/features/user/userSlice";
+import { handleFormError } from "@/src/utils/handleFormError";
 
-    const onSubmit = async (values: OTPInfo) => {
+export default function LoginPageUIs() {
+    const [page, setPage] = useState("");
+    const [email, setEmail] = useState("");
+    const [timing, setTiming] = useState({ resendAt: 0, expiresAt: 0 });
+    const [verifyCode] = useForgotPasswordVerifyOtpMutation();
+    const [sendCode, { isLoading: sending }] = useForgotPasswordSendOtpMutation();
+
+    async function requestCode(address: string) {
         try {
-            const responseOtp = await forgotPasswordVerifyOtp({
-                email,
-                otpCode: values.otpCode
-            }).unwrap();
-            toast.success(responseOtp.message)
-            setPage('resetPassword')
+            const normalized = address.trim().toLowerCase();
+            const result = await sendCode({ email: normalized }).unwrap();
+            const now = Date.now();
+            setTiming({ resendAt: now + result.retryAfterSeconds * 1000, expiresAt: now + result.otpLifetimeSeconds * 1000 });
+            setEmail(normalized);
+            setPage("verifyOtp");
+            toast.success(result.message);
         } catch (error) {
+            if (typeof error === "object" && error && "status" in error && error.status === 429 &&
+                "data" in error && typeof error.data === "object" && error.data &&
+                "retryAfterSeconds" in error.data && typeof error.data.retryAfterSeconds === "number") {
+                const resendAt = Date.now() + error.data.retryAfterSeconds * 1000;
+                setTiming((previous) => ({ ...previous, resendAt }));
+            }
             handleFormError(error);
         }
-    };
+    }
 
-    const resendOtpFunction = async () => {
-        setResendTime(30)
-        setOtpActivityTime(5 * 60)
+    async function submitCode({ otpCode }: OTPInfo) {
         try {
-            const responseOtp = await forgotPasswordSendOtp({ email }).unwrap();
-            toast.success(responseOtp.message)
+            const result = await verifyCode({ email, otpCode }).unwrap();
+            toast.success(result.message);
+            setPage("resetPassword");
         } catch (error) {
             handleFormError(error);
         }
     }
 
-    return (
-        page == 'inputEmail' ? (<InputEmailUI setPage={setPage} setEmail={setEmail} setResendTime={setResendTime} setOtpActivityTime={setOtpActivityTime} />)
-            : page == 'verifyOtp' ? (<VerifyOtpUI email={email} resendTime={resendTime} otpActivityTime={otpActivityTime} setResendTime={setResendTime} setOtpActivityTime={setOtpActivityTime} resendOtpFunction={resendOtpFunction} onSubmitFunction={onSubmit} />)
-                : page == 'resetPassword' ? (<ResetPasswordUI email={email} setPage={setPage} />)
-                    : (<LoginPageUI setPage={setPage} />)
-    )
-}
+    function returnToLogin() {
+        setEmail("");
+        setPage("");
+    }
 
-export default LoginPageUIs
+    if (page === "inputEmail") {
+        return <InputEmailUI email={email} onSubmit={requestCode} onBack={returnToLogin} />;
+    }
+    if (page === "verifyOtp") {
+        return (
+            <VerifyOtpUI
+                email={email}
+                resendAt={timing.resendAt}
+                expiresAt={timing.expiresAt}
+                sending={sending}
+                onSubmit={submitCode}
+                onResend={() => requestCode(email)}
+                onChangeEmail={() => setPage("inputEmail")}
+            />
+        );
+    }
+    if (page === "resetPassword") {
+        return <ResetPasswordUI onReset={returnToLogin} onExpired={() => { setTiming((previous) => ({ ...previous, expiresAt: 0 })); setPage("verifyOtp"); }} />;
+    }
+    return <LoginPageUI setPage={setPage} />;
+}

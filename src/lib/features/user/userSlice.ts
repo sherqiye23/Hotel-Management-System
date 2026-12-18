@@ -16,6 +16,12 @@ type AdminUserDetails = Omit<AdminUser, "_id"> & {
     ratings: unknown[];
 };
 
+type OtpScheduleResponse = {
+    message: string;
+    retryAfterSeconds: number;
+    otpLifetimeSeconds: number;
+};
+
 const usersBaseQuery = fetchBaseQuery({
     baseUrl: "/api/user/",
     prepareHeaders: (headers) => {
@@ -71,15 +77,15 @@ export const usersApi = createApi({
                 method: 'POST',
             }),
         }),
-        forgotPasswordSendOtp: builder.mutation({
-            query: (email) => ({
+        forgotPasswordSendOtp: builder.mutation<OtpScheduleResponse, { email: string }>({
+            query: (body) => ({
                 url: 'post/forgot-password-send-otp',
                 method: 'POST',
-                body: email,
+                body,
                 headers: { 'Content-Type': 'application/json' }
             }),
         }),
-        forgotPasswordVerifyOtp: builder.mutation({
+        forgotPasswordVerifyOtp: builder.mutation<messageResponse, { email: string; otpCode: string }>({
             query: (verifyBody) => ({
                 url: 'post/forgot-password-verify-otp',
                 method: 'POST',
@@ -87,7 +93,7 @@ export const usersApi = createApi({
                 headers: { 'Content-Type': 'application/json' }
             }),
         }),
-        resetPassword: builder.mutation({
+        resetPassword: builder.mutation<messageResponse, { newpassword: string; confirmpassword: string }>({
             query: (resetBody) => ({
                 url: 'post/reset-password',
                 method: 'POST',

@@ -1,39 +1,40 @@
-import User from "@/src/models/userModel";
-import { NextRequest, NextResponse } from "next/server";
-import bcryptjs from 'bcryptjs';
-import { forgotPasswordSendOtpSchema, resetPasswordSchema } from "@/src/app/schemas/userSchemas";
-import { handleError } from "@/src/utils/errorHandler";
+import { after, NextRequest, NextResponse } from "next/server";
+import { ValidationError } from "yup";
+import { resetPasswordSchema } from "@/src/app/schemas/userSchemas";
+import { consumePasswordResetGrant, resetGrantCookie, resetGrantCookieOptions } from "@/src/lib/passwordReset";
+import { clearSessionCookies } from "@/src/utils/getAuthorizedUser";
+import { sendPasswordChangedMail } from "@/src/utils/mail";
 
 export async function POST(request: NextRequest) {
     try {
-        const reqBody = await request.json()
-        const validatedDataEmail = await forgotPasswordSendOtpSchema.validate(
-            reqBody,
-            { abortEarly: false }
-        )
-        const validatedDataPassword = await resetPasswordSchema.validate(
-            reqBody,
-            { abortEarly: false }
-        )
-        const { email } = validatedDataEmail;
-        const { newpassword } = validatedDataPassword;
-
-        // find user
-        const user = await User.findOne({ email });
-        if (!user) {
-            return NextResponse.json({ error: "User not found" }, { status: 404 });
+        const { newpassword } = await resetPasswordSchema.validate(await request.json());
+        const grant = request.cookies.get(resetGrantCookie)?.value;
+        const account = await consumePasswordResetGrant(grant, newpassword);
+        if (!account) {
+            const response = NextResponse.json({ message: "This reset session has expired. Request a new code." }, { status: 401 });
+            response.cookies.set(resetGrantCookie, "", { ...resetGrantCookieOptions, maxAge: 0 });
+            return response;
         }
 
-        // hash password if the user follows all the rules
-        const salt = await bcryptjs.genSalt(10);
-        const hashedPassword = await bcryptjs.hash(String(newpassword), salt);
+        after(async () => {
+            try {
+                await sendPasswordChangedMail(account.email);
+            } catch {
+                console.error("Password changed notification could not be delivered.");
+            }
+        });
 
-        await User.findOneAndUpdate({ email }, { password: hashedPassword })
-        return NextResponse.json({
-            message: 'Password updated successfully!',
-            success: true,
-        })
-    } catch (error: unknown) {
-        return handleError(error)
+        const response = NextResponse.json(
+            { message: "Password updated. Sign in with your new password.", success: true },
+            { headers: { "Cache-Control": "no-store" } },
+        );
+        response.cookies.set(resetGrantCookie, "", { ...resetGrantCookieOptions, maxAge: 0 });
+        clearSessionCookies(response);
+        return response;
+    } catch (error) {
+        if (error instanceof ValidationError) return NextResponse.json({ message: error.message }, { status: 400 });
+        if (error instanceof SyntaxError) return NextResponse.json({ message: "Invalid request body." }, { status: 400 });
+        console.error("Password reset could not finish.");
+        return NextResponse.json({ message: "Could not update the password. Try again later." }, { status: 500 });
     }
 }

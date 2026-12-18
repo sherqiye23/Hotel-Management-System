@@ -248,10 +248,7 @@
                         "description": "Login successful"
                     },
                     "401": {
-                        "description": "Password is wrong"
-                    },
-                    "404": {
-                        "description": "User not found"
+                        "description": "Email or password is incorrect"
                     }
                 }
             }
@@ -341,8 +338,8 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Send OTP for password reset",
-                "description": "Generates and sends a 6-digit OTP to the user's email address for password reset. OTP is valid for 5 minutes.",
+                "summary": "Request a password reset code",
+                "description": "The same response is returned whether or not the email matches an account.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -364,13 +361,58 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "OTP sent successfully"
+                        "description": "Request accepted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "retryAfterSeconds": {
+                                            "type": "integer"
+                                        },
+                                        "otpLifetimeSeconds": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "retryAfterSeconds",
+                                        "otpLifetimeSeconds"
+                                    ]
+                                }
+                            }
+                        }
                     },
-                    "404": {
-                        "description": "User not found"
+                    "400": {
+                        "description": "Invalid email"
+                    },
+                    "429": {
+                        "description": "Request limit reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "retryAfterSeconds": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "retryAfterSeconds"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "500": {
-                        "description": "Failed to send OTP or server error"
+                        "description": "Could not request a code"
                     }
                 }
             }
@@ -380,8 +422,8 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Verify OTP for password reset",
-                "description": "Verifies the 6-digit OTP code previously sent to the user’s email. If valid, user can proceed to reset password.",
+                "summary": "Verify a password reset code",
+                "description": "A successful verification consumes the code and sets a short-lived HttpOnly reset cookie.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -393,14 +435,14 @@
                                         "type": "string",
                                         "format": "email"
                                     },
-                                    "otp": {
+                                    "otpCode": {
                                         "type": "string",
-                                        "example": "123456"
+                                        "pattern": "^[0-9]{6}$"
                                     }
                                 },
                                 "required": [
                                     "email",
-                                    "otp"
+                                    "otpCode"
                                 ]
                             }
                         }
@@ -408,13 +450,32 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "OTP verified successfully"
+                        "description": "Code verified",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "success": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "success"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "400": {
-                        "description": "Invalid or expired OTP"
+                        "description": "Code invalid or expired"
                     },
                     "500": {
-                        "description": "Server error"
+                        "description": "Could not verify the code"
                     }
                 }
             }
@@ -424,8 +485,13 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Reset user password",
-                "description": "Allows a user to set a new password after successful OTP verification. Password must meet validation rules.",
+                "summary": "Reset the password using the verified reset session",
+                "description": "Consumes the reset cookie and invalidates existing access and refresh sessions for the account.",
+                "security": [
+                    {
+                        "passwordResetGrant": []
+                    }
+                ],
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -433,25 +499,18 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "email": {
+                                    "newpassword": {
                                         "type": "string",
-                                        "format": "email"
+                                        "format": "password"
                                     },
-                                    "newPassword": {
+                                    "confirmpassword": {
                                         "type": "string",
-                                        "minLength": 8,
-                                        "maxLength": 16
-                                    },
-                                    "confirmPassword": {
-                                        "type": "string",
-                                        "minLength": 8,
-                                        "maxLength": 16
+                                        "format": "password"
                                     }
                                 },
                                 "required": [
-                                    "email",
-                                    "newPassword",
-                                    "confirmPassword"
+                                    "newpassword",
+                                    "confirmpassword"
                                 ]
                             }
                         }
@@ -459,16 +518,35 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Password reset successfully"
+                        "description": "Password updated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "success": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "success"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "400": {
-                        "description": "Validation or mismatch error"
+                        "description": "Invalid password or request body"
                     },
-                    "404": {
-                        "description": "User not found"
+                    "401": {
+                        "description": "Reset session missing, expired or already used"
                     },
                     "500": {
-                        "description": "Server error"
+                        "description": "Could not update the password"
                     }
                 }
             }
@@ -2180,6 +2258,11 @@
                 "type": "apiKey",
                 "in": "cookie",
                 "name": "accessToken"
+            },
+            "passwordResetGrant": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "passwordResetGrant"
             }
         }
     }

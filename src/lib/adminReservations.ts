@@ -2,6 +2,7 @@ import "server-only";
 import Reservation from "@/src/models/reservationModel";
 import { reservationPaymentStatus } from "@/src/lib/reservations";
 import { adminRefundAction } from "@/src/lib/adminReservationRefunds";
+import { frontDeskActions, summarizeFrontDesk } from "@/src/lib/frontDesk";
 import type { AdminReservation, IReservation, IUser, IRoom } from "@/src/types/modelTypes";
 
 type ReservationRecord = Omit<IReservation, "userId" | "roomId"> & {
@@ -11,7 +12,7 @@ type ReservationRecord = Omit<IReservation, "userId" | "roomId"> & {
 
 export async function listAdminReservations(archived: boolean): Promise<AdminReservation[]> {
     const reservations = await Reservation.find({ isSoftDeleted: archived ? true : { $ne: true } })
-        .select("+paymentStartedAt +stripePaymentIntentId +stripeRefundId +refundStatus +adminCancellation")
+        .select("+paymentStartedAt +stripePaymentIntentId +stripeRefundId +refundStatus +adminCancellation +frontDesk")
         .populate("userId", "firstname lastname email -_id")
         .populate("roomId", "name -_id")
         .sort({ createdAt: -1, _id: -1 })
@@ -33,6 +34,8 @@ export async function listAdminReservations(archived: boolean): Promise<AdminRes
             remainingAmount: reservation.remainingAmount ?? 0,
             paymentStarted,
             canCancel: !archived && !paymentStarted && (status === "pending" || status === "expired"),
+            frontDesk: status === "confirmed" ? summarizeFrontDesk(reservation) : null,
+            frontDeskActions: archived ? [] : frontDeskActions(reservation),
             refundAction: adminRefundAction(reservation),
             cancellationReason: reservation.adminCancellation?.reason,
         };

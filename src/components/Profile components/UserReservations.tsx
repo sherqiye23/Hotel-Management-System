@@ -75,7 +75,18 @@ export default function UserReservations({ reservations }: { reservations: IRese
                                 <div><dt className="text-gray-600">Check-out</dt><dd>{dateFormat.format(new Date(reservation.endReservedTime))}</dd></div>
                                 <div><dt className="text-gray-600">Deposit</dt><dd>{currency.format(reservation.depositPaid)}</dd></div>
                                 {reservation.status === "confirmed" && (
-                                    <div><dt className="text-gray-600">Remaining</dt><dd>{currency.format(reservation.remainingAmount)}</dd></div>
+                                    <div><dt className="text-gray-600">Balance due</dt><dd>{currency.format(reservation.frontDesk?.balanceDue ?? reservation.remainingAmount)}</dd></div>
+                                )}
+                                {reservation.frontDesk?.balancePayment && (
+                                    <div><dt className="text-gray-600">Balance paid</dt><dd>
+                                        {currency.format(reservation.frontDesk.balancePayment.amount)} · {reservation.frontDesk.balancePayment.method === "cash" ? "Cash" : "Card terminal"}
+                                    </dd></div>
+                                )}
+                                {reservation.frontDesk?.checkedInAt && (
+                                    <div><dt className="text-gray-600">Actual check-in</dt><dd>{dateFormat.format(new Date(reservation.frontDesk.checkedInAt))}</dd></div>
+                                )}
+                                {reservation.frontDesk?.checkedOutAt && (
+                                    <div><dt className="text-gray-600">Actual check-out</dt><dd>{dateFormat.format(new Date(reservation.frontDesk.checkedOutAt))}</dd></div>
                                 )}
                             </dl>
                             {reservation.status === "cancelled" && reservation.cancellationReason && (

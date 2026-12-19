@@ -1,29 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { handleError } from "@/src/utils/errorHandler";
 import { verifyAdmin } from "@/src/utils/verifyAdmin";
-import { roomIdSchema } from "@/src/app/schemas/roomSchemas";
-import Room from "@/src/models/roomModel";
-import { Context } from "@/src/types/contextTypes";
 
-export async function DELETE(
-    request: NextRequest,
-    context: Context
-) {
+export async function DELETE() {
     try {
-        const reqBody = await context.params;
-        const validatedData = await roomIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
-
-        const deletedRoom = await Room.findById(id)
-        if (!deletedRoom) {
-            return NextResponse.json({ message: "Room is not found" }, { status: 404 });
-        }
-        await Room.findByIdAndDelete(id);
-        return NextResponse.json({ message: `Room deleted` }, { status: 200 });
-    } catch (error: unknown) {
-        return handleError(error)
+        return NextResponse.json({ message: "Permanent room deletion is disabled. Hide the room instead." }, { status: 410 });
+    } catch (error) {
+        return handleError(error);
     }
 }

@@ -16,7 +16,7 @@ export async function GET(_request: NextRequest, context: Context) {
         }
 
         const user = await User.findById(id)
-            .select("firstname lastname email isAdmin reservedRooms ratings createdAt")
+            .select("firstname lastname email isAdmin reservedRooms ratings createdAt +deactivatedAt")
             .populate({
                 path: "reservedRooms",
                 select: "roomId startReservedTime endReservedTime status createdAt",
@@ -38,6 +38,7 @@ export async function GET(_request: NextRequest, context: Context) {
             lastname: user.lastname,
             email: user.email,
             isAdmin: user.isAdmin,
+            deactivatedAt: user.deactivatedAt ?? null,
             reservedRooms: user.reservedRooms,
             ratings: user.ratings,
             createdAt: user.createdAt,

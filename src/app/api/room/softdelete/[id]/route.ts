@@ -1,40 +1,45 @@
+import { Types } from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdmin } from "@/src/utils/verifyAdmin";
-import { handleError } from "@/src/utils/errorHandler";
-import { roomIdSchema } from "@/src/app/schemas/roomSchemas";
-import Room from "@/src/models/roomModel";
 import Reservation from "@/src/models/reservationModel";
-import { Context } from "@/src/types/contextTypes";
+import Room from "@/src/models/roomModel";
+import type { Context } from "@/src/types/contextTypes";
+import { handleError } from "@/src/utils/errorHandler";
+import { verifyAdmin } from "@/src/utils/verifyAdmin";
 
-export async function DELETE(
-    request: NextRequest,
-    context: Context
-) {
+export async function DELETE(_request: NextRequest, context: Context) {
     try {
-        const reqBody = await context.params;
-        const validatedData = await roomIdSchema.validate(reqBody, { abortEarly: false });
-        const { id } = validatedData;
+        const admin = await verifyAdmin();
+        if (admin instanceof NextResponse) return admin;
 
-        const adminCheck = await verifyAdmin();
-        if (adminCheck instanceof NextResponse) return adminCheck;
-
-        const softdeletedRoom = await Room.findById(id)
-        if (!softdeletedRoom) {
-            return NextResponse.json({ message: "Room is not found" }, { status: 404 });
-        }
-        if (softdeletedRoom.isSoftDeleted) {
-            return NextResponse.json({ message: "Room already soft deleted" }, { status: 400 });
+        const { id } = await context.params;
+        if (!Types.ObjectId.isValid(id)) {
+            return NextResponse.json({ message: "Invalid room ID." }, { status: 400 });
         }
 
-        softdeletedRoom.isSoftDeleted = true;
-        await Reservation.updateMany(
-            { roomId: id },
-            { $set: { isDeleted: true } }
-        );
-        await softdeletedRoom.save();
-        return NextResponse.json({ message: `Room soft deleted` }, { status: 200 });
+        const now = new Date();
+        const legacyHold = await Reservation.exists({
+            roomId: id,
+            managedHold: { $ne: true },
+            status: "pending",
+            isSoftDeleted: { $ne: true },
+            endingStatusTime: { $gt: now },
+        });
+        if (!legacyHold) {
+            // An active hold and a catalog hide both write to this room document.
+            const result = await Room.updateOne({
+                _id: id,
+                isSoftDeleted: { $ne: true },
+                bookingSlots: { $not: { $elemMatch: { state: "held", expiresAt: { $gt: now } } } },
+            }, { $set: { isSoftDeleted: true } });
+            if (result.matchedCount) return NextResponse.json({ message: "Room hidden from the catalog." });
+        }
 
-    } catch (error: unknown) {
-        return handleError(error)
+        const room = await Room.findById(id).select("isSoftDeleted").lean<{ isSoftDeleted?: boolean }>();
+        if (!room) return NextResponse.json({ message: "Room not found." }, { status: 404 });
+        if (room.isSoftDeleted) return NextResponse.json({ message: "Room hidden from the catalog." });
+
+        return NextResponse.json({ message: "Wait for the room's active reservation hold to finish before hiding it." }, { status: 409 });
+    } catch (error) {
+        return handleError(error);
     }
 }

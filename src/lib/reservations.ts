@@ -228,7 +228,6 @@ async function confirmRoomHold(reservation: IReservation, paidAt: Date) {
         endingStatusTime && paidAt < endingStatusTime && startReservedTime > new Date()) {
         await Room.updateOne({
             _id: roomId,
-            isSoftDeleted: { $ne: true },
             bookingSlots: { $elemMatch: slot },
             $nor: [{
                 bookingSlots: { $elemMatch: {

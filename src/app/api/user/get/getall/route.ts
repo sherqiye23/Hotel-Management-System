@@ -9,7 +9,7 @@ export async function GET() {
         if (admin instanceof NextResponse) return admin;
 
         const users = await User.find({})
-            .select("_id firstname lastname email isAdmin createdAt")
+            .select("_id firstname lastname email isAdmin createdAt +deactivatedAt")
             .sort({ createdAt: -1 })
             .lean();
         return NextResponse.json(users, { headers: { "Cache-Control": "no-store" } });

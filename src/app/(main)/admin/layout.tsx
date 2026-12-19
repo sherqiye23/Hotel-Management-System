@@ -17,7 +17,7 @@ export default async function AdminLayout({
         const refreshToken = (await cookies()).get("refreshToken")?.value;
         if (!refreshToken) redirect("/login");
 
-        const account = await User.findOne({ refreshToken }).select("isAdmin").lean<{ isAdmin: boolean }>();
+        const account = await User.findOne({ refreshToken, deactivatedAt: null }).select("isAdmin").lean<{ isAdmin: boolean }>();
         if (!account) redirect("/login");
         if (!account.isAdmin) redirect("/");
     }

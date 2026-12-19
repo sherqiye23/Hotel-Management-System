@@ -23,7 +23,7 @@ export async function PATCH(
         const { id: roomId } = validatedDataRoomId;
         const { value } = validatedDataValue;
 
-        const room = await Room.findById(roomId);
+        const room = await Room.findOne({ _id: roomId, isSoftDeleted: false });
         if (!room) return NextResponse.json({ message: "Room is not found" }, { status: 404 });
 
         const sameRating = await Rating.findOne({ roomId: roomId, userId: user.id });

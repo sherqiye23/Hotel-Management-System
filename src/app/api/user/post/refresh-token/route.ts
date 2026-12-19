@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
         if (!refreshToken) return NextResponse.json({ message: "No refresh token." }, { status: 401 });
 
         await connect();
-        const account = await User.findOne({ refreshToken }).select("+sessionVersion");
+        const account = await User.findOne({ refreshToken, deactivatedAt: null }).select("+sessionVersion");
         if (!account) {
             const response = NextResponse.json({ message: "Invalid refresh token." }, { status: 403 });
             clearSessionCookies(response);

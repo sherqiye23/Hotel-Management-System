@@ -1,14 +1,12 @@
-import { FetchBaseQueryError } from "@reduxjs/toolkit/query";
+import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { toast } from "react-hot-toast";
 
 export function handleFormError(error: unknown) {
-    if ((error as FetchBaseQueryError)?.data) {
-        const err = error as FetchBaseQueryError;
-        const message =
-            (err.data as any)?.message ||
-            (err.data as any)?.error ||
-            "Something went wrong";
-        toast.error(message);
+    const data = (error as FetchBaseQueryError | undefined)?.data;
+    if (typeof data === "object" && data !== null) {
+        const message = "message" in data && typeof data.message === "string" ? data.message : "";
+        const detail = "error" in data && typeof data.error === "string" ? data.error : "";
+        toast.error(message || detail || "Something went wrong");
     } else if (error instanceof Error) {
         toast.error(error.message);
     } else {

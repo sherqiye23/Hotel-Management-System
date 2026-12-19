@@ -10,7 +10,7 @@ const NotFoundPage = () => {
 
       <h2 className="text-xl sm:text-3xl font-semibold mt-4 mb-2 px-2">Oops! Page not found</h2>
       <p className="text-gray-600 mb-8 max-w-md text-center px-2">
-        The page you're looking for might have been removed, renamed, or is temporarily unavailable.
+        The page you&apos;re looking for might have been removed, renamed, or is temporarily unavailable.
       </p>
 
       <Link

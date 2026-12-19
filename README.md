@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# East Hotel
 
-## Getting Started
+A Next.js and TypeScript practice project for hotel reservations. Guests can browse rooms, pay a deposit through Stripe and view their bookings. Admins manage the catalog and reservations, record cash or terminal payments at reception, and check guests in and out.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Install Node.js 22 or later and start MongoDB.
+2. Copy `.env.example` to `.env` and fill in the settings below. Keep `.env` private.
+3. Run `npm ci`, then `npm run dev`.
+4. Open [the hotel site](http://localhost:3000). The [API reference](http://localhost:3000/reference) lists the available endpoints.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Settings | Purpose |
+| --- | --- |
+| `MONGO_URL`, `JWT_SECRET` | MongoDB connection and a randomly generated session secret. |
+| `NEXT_PUBLIC_CLOUDINARY_*` | Cloudinary cloud name, API key and secret for room photos. The API secret is read by server code. |
+| `GMAIL_USER`, `GMAIL_PASS` | Gmail address and app password for password reset and booking emails. |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe test-mode keys and the webhook signing secret. |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For the first admin, register a local account, then set `isAdmin` to `true` for its document in the `users` collection. Sign in again and open the admin panel from the menu. Add a room with a photo to populate the home page and catalog.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Test a booking
 
-## Learn More
+Run `stripe listen --forward-to localhost:3000/api/webhooks` and copy the signing secret it prints into `STRIPE_WEBHOOK_SECRET`. Restart the app, sign in as a guest and reserve a room using Stripe's test card `4242 4242 4242 4242`. Once the webhook confirms the deposit, use an admin account to record the remaining balance and run check-in and check-out for a booking with an eligible arrival date.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Run `npm run build` and `npm start` to check the production build locally. Keep MongoDB running during the build.

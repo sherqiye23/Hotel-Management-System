@@ -25,14 +25,14 @@ const roomsBaseQuery = fetchBaseQuery({
     },
 });
 const userBaseQuery = fetchBaseQuery({ baseUrl: "/api/user/" });
-const roomManagementMutations = new Set(["postRoom", "patchRoom", "softDeleteRoom"]);
+const roomManagementEndpoints = new Set(["postRoom", "patchRoom", "softDeleteRoom", "restoreRoom", "getAllSoftDeletedRooms"]);
 
 export const roomsApi = createApi({
     reducerPath: "roomsApi",
     baseQuery: async (...params: Parameters<typeof roomsBaseQuery>) => {
         const [, api, options] = params;
         const result = await roomsBaseQuery(...params);
-        if (result.error?.status !== 401 || !roomManagementMutations.has(api.endpoint)) {
+        if (result.error?.status !== 401 || !roomManagementEndpoints.has(api.endpoint)) {
             return result;
         }
 
@@ -52,8 +52,12 @@ export const roomsApi = createApi({
         getAllSoftDeletedRooms: builder.query<IRoom[], void>({
             query: () => "get/getallsoftdeleted",
             providesTags: ['Room'],
+            keepUnusedDataFor: 0,
         }),
-        getByIdRoom: builder.query<IRoom, void>({
+        getByIdRoom: builder.query<Pick<IRoom, "name" | "description" | "images" | "pricePerNight" | "averageRating" | "ratingCount" | "isSoftDeleted" | "createdAt"> & {
+            reservations: ReservationAvailability[];
+            ratings: { _id: string; value: number; createdAt?: string }[];
+        }, string>({
             query: (id) => `get/getbyid/${id}`,
             providesTags: ['Room'],
         }),
@@ -103,9 +107,13 @@ export const roomsApi = createApi({
             }),
             invalidatesTags: (_result, error) => error ? [] : ['Room'],
         }),
+        restoreRoom: builder.mutation<{ message: string }, string>({
+            query: (id) => ({ url: `patch/restore/${id}`, method: "PATCH" }),
+            invalidatesTags: (_result, error) => error ? [] : ['Room'],
+        }),
     }),
 });
 
 export const {
-    useGetAllRoomsQuery, useGetAllSoftDeletedRoomsQuery, useGetByIdRoomQuery, useGetBySlugRoomQuery, usePostRoomMutation, usePatchRoomMutation, useRateRoomMutation, useDeleteRoomMutation, useSoftDeleteRoomMutation
+    useGetAllRoomsQuery, useGetAllSoftDeletedRoomsQuery, useGetByIdRoomQuery, useGetBySlugRoomQuery, usePostRoomMutation, usePatchRoomMutation, useRateRoomMutation, useDeleteRoomMutation, useSoftDeleteRoomMutation, useRestoreRoomMutation
 } = roomsApi;

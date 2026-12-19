@@ -8,6 +8,7 @@ export type AdminUser = {
     email: string;
     isAdmin: boolean;
     createdAt?: string;
+    deactivatedAt?: string | null;
 };
 
 type AdminUserDetails = Omit<AdminUser, "_id"> & {
@@ -30,7 +31,7 @@ const usersBaseQuery = fetchBaseQuery({
         return headers;
     },
 });
-const adminEndpoints = new Set(["getAllUsers", "getByIdUser", "updateRole"]);
+const adminEndpoints = new Set(["getAllUsers", "getByIdUser", "updateRole", "updateUserStatus"]);
 
 export const usersApi = createApi({
     reducerPath: "usersApi",
@@ -118,6 +119,10 @@ export const usersApi = createApi({
             }),
             invalidatesTags: (_result, error) => error ? [] : ['User'],
         }),
+        updateUserStatus: builder.mutation<messageResponse, { id: string; active: boolean }>({
+            query: ({ id, active }) => ({ url: `patch/status/${id}`, method: "PATCH", body: { active } }),
+            invalidatesTags: (_result, error) => !error || error.status === 409 ? ["User"] : [],
+        }),
         // delete requests
         deleteUser: builder.mutation({
             query: (id) => ({
@@ -130,5 +135,5 @@ export const usersApi = createApi({
 });
 
 export const {
-    useGetAllUsersQuery, useGetByIdUserQuery, useLoginUserMutation, useRegisterUserMutation, useLogoutUserMutation, useForgotPasswordSendOtpMutation, useForgotPasswordVerifyOtpMutation, useResetPasswordMutation, useUpdateRoleMutation, useUpdateUserMutation, useDeleteUserMutation
+    useGetAllUsersQuery, useGetByIdUserQuery, useLoginUserMutation, useRegisterUserMutation, useLogoutUserMutation, useForgotPasswordSendOtpMutation, useForgotPasswordVerifyOtpMutation, useResetPasswordMutation, useUpdateRoleMutation, useUpdateUserStatusMutation, useUpdateUserMutation, useDeleteUserMutation
 } = usersApi;

@@ -17,12 +17,13 @@ export async function GET(request: NextRequest, context: Context) {
         const { id } = await reservationIdSchema.validate(await context.params);
         await connect();
         const reservation = await Reservation.findOne({ _id: id, userId: user.id, isSoftDeleted: { $ne: true } })
-            .select("+refundStatus").populate("roomId", "slug").lean<Omit<IReservation, "roomId"> & { roomId: { slug: string } | null }>();
+            .select("+refundStatus").populate("roomId", "slug isSoftDeleted")
+            .lean<Omit<IReservation, "roomId"> & { roomId: { slug: string; isSoftDeleted?: boolean } | null }>();
         if (!reservation) return NextResponse.json({ message: "Reservation not found." }, { status: 404 });
 
         const status: ReservationPaymentStatus = {
             id,
-            roomSlug: reservation.roomId?.slug,
+            roomSlug: reservation.roomId?.isSoftDeleted ? undefined : reservation.roomId?.slug,
             status: reservationPaymentStatus(reservation),
             depositPaid: reservation.depositPaid,
             expiresAt: reservation.endingStatusTime?.toISOString() ?? null,

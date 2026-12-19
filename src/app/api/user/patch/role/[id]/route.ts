@@ -26,15 +26,18 @@ async function changeRole(adminId: string, id: string, isAdmin: boolean) {
 
     try {
         // An administrator can lose their role between entering this route and acquiring the lock.
-        if (!await User.exists({ _id: adminId, isAdmin: true }).maxTimeMS(5000)) {
+        if (!await User.exists({ _id: adminId, isAdmin: true, deactivatedAt: null }).maxTimeMS(5000)) {
             return NextResponse.json({ message: "Administrator access required." }, { status: 403 });
         }
 
-        const user = await User.findByIdAndUpdate(id, { $set: { isAdmin } }, { new: true })
+        const user = await User.findOneAndUpdate({ _id: id, deactivatedAt: null }, { $set: { isAdmin } }, { new: true })
             .select("_id firstname lastname email isAdmin createdAt")
             .maxTimeMS(5000)
             .lean();
-        if (!user) return NextResponse.json({ message: "User not found." }, { status: 404 });
+        if (!user) {
+            const exists = await User.exists({ _id: id });
+            return NextResponse.json({ message: exists ? "Reactivate the account before changing its role." : "User not found." }, { status: exists ? 409 : 404 });
+        }
 
         return NextResponse.json(user, { headers: { "Cache-Control": "no-store" } });
     } finally {

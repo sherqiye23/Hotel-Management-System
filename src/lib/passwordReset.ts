@@ -67,7 +67,7 @@ export async function issuePasswordResetCode(email: string) {
 
     const nonce = randomBytes(16).toString("hex");
     const code = randomInt(1_000_000).toString().padStart(6, "0");
-    const account = await User.findOneAndUpdate({ email }, { $set: {
+    const account = await User.findOneAndUpdate({ email, deactivatedAt: null }, { $set: {
         "passwordReset.otp": {
             nonce,
             hash: digest("otp", email, nonce, code),
@@ -81,7 +81,7 @@ export async function issuePasswordResetCode(email: string) {
 
 export async function verifyPasswordResetCode(email: string, code: string) {
     await connect();
-    const account = await User.findOne({ email }).select("+passwordReset").lean<Pick<IUser, "_id" | "passwordReset">>();
+    const account = await User.findOne({ email, deactivatedAt: null }).select("+passwordReset").lean<Pick<IUser, "_id" | "passwordReset">>();
     const otp = account?.passwordReset?.otp;
     const now = new Date();
     if (!account || !otp || otp.expiresAt <= now || otp.attemptsRemaining < 1) return null;
@@ -89,6 +89,7 @@ export async function verifyPasswordResetCode(email: string, code: string) {
     const grant = randomBytes(32).toString("hex");
     const activeOtp = {
         _id: account._id,
+        deactivatedAt: null,
         "passwordReset.otp.nonce": otp.nonce,
         "passwordReset.otp.expiresAt": { $gt: now },
         "passwordReset.otp.attemptsRemaining": { $gt: 0 },
@@ -111,6 +112,7 @@ export async function consumePasswordResetGrant(grant: string | undefined, passw
     await connect();
     const hash = digest("grant", grant);
     const currentGrant = () => ({
+        deactivatedAt: null,
         "passwordReset.grant.hash": hash,
         "passwordReset.grant.expiresAt": { $gt: new Date() },
     });

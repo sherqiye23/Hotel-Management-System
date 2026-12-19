@@ -44,6 +44,14 @@
                                             "createdAt": {
                                                 "type": "string",
                                                 "format": "date-time"
+                                            },
+                                            "deactivatedAt": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ],
+                                                "format": "date-time",
+                                                "description": "Time the account was deactivated, if any."
                                             }
                                         },
                                         "required": [
@@ -157,6 +165,14 @@
                                             "items": {
                                                 "type": "object"
                                             }
+                                        },
+                                        "deactivatedAt": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ],
+                                            "format": "date-time",
+                                            "description": "Time the account was deactivated, if any."
                                         }
                                     },
                                     "required": [
@@ -192,23 +208,34 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "Delete user by ID",
+                "deprecated": true,
+                "summary": "Retired permanent deletion",
+                "description": "Deactivate the account instead.",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
                 "parameters": [
                     {
                         "name": "id",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
                         }
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "User deleted"
+                    "401": {
+                        "description": "Sign-in required"
                     },
-                    "404": {
-                        "description": "User not found"
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "410": {
+                        "description": "Permanent deletion is disabled"
                     }
                 }
             }
@@ -2093,6 +2120,247 @@
                     },
                     "502": {
                         "description": "Stripe verification or refund submission could not finish"
+                    }
+                }
+            }
+        },
+        "/api/user/patch/status/{id}": {
+            "patch": {
+                "tags": [
+                    "User"
+                ],
+                "summary": "Deactivate or reactivate a guest account",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "description": "Deactivation revokes sessions and password-reset grants and retains account history. Administrator access must be removed first.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "active"
+                                ],
+                                "properties": {
+                                    "active": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Account status updated"
+                    },
+                    "400": {
+                        "description": "Invalid ID or request"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "404": {
+                        "description": "Record not found"
+                    },
+                    "409": {
+                        "description": "Account status conflict"
+                    }
+                }
+            }
+        },
+        "/api/room/patch/restore/{id}": {
+            "patch": {
+                "tags": [
+                    "Room"
+                ],
+                "summary": "Restore a hidden room to the catalog",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Room restored"
+                    },
+                    "400": {
+                        "description": "Invalid ID or request"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "404": {
+                        "description": "Record not found"
+                    }
+                }
+            }
+        },
+        "/api/room/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Room"
+                ],
+                "deprecated": true,
+                "summary": "Retired permanent deletion",
+                "description": "Hide the room instead.",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "410": {
+                        "description": "Permanent deletion is disabled"
+                    }
+                }
+            }
+        },
+        "/api/room/softdelete/{id}": {
+            "delete": {
+                "tags": [
+                    "Room"
+                ],
+                "summary": "Hide a room from the public catalog",
+                "description": "Existing reservations stay in place. An active reservation hold blocks hiding.",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Room hidden"
+                    },
+                    "400": {
+                        "description": "Invalid ID or request"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "404": {
+                        "description": "Record not found"
+                    },
+                    "409": {
+                        "description": "Room has an active hold"
+                    }
+                }
+            }
+        },
+        "/api/room/get/getallsoftdeleted": {
+            "get": {
+                "tags": [
+                    "Room"
+                ],
+                "summary": "List hidden rooms for administrators",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Hidden rooms"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    }
+                }
+            }
+        },
+        "/api/room/get/getbyid/{id}": {
+            "get": {
+                "tags": [
+                    "Room"
+                ],
+                "summary": "Get a visible room and unavailable dates",
+                "description": "Reservations contain date intervals only. Hidden rooms return 404.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Public room details"
+                    },
+                    "400": {
+                        "description": "Invalid ID or request"
+                    },
+                    "404": {
+                        "description": "Record not found"
                     }
                 }
             }

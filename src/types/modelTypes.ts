@@ -10,6 +10,7 @@ export interface IUser extends Document {
     ratings: mongoose.Types.ObjectId[];
     refreshToken: string;
     sessionVersion?: number;
+    deactivatedAt?: Date | null;
     passwordReset?: PasswordResetState;
 }
 

@@ -48,7 +48,7 @@ export async function authenticateAccessToken(token: string | undefined): Promis
     }
 
     await connect();
-    const account = await User.findById(payload.id).select("email firstname lastname isAdmin +sessionVersion").lean<AccessAccount>();
+    const account = await User.findOne({ _id: payload.id, deactivatedAt: null }).select("email firstname lastname isAdmin +sessionVersion").lean<AccessAccount>();
     // Tokens issued before session versions were introduced belong to version zero.
     if (!account || (payload.sessionVersion ?? 0) !== (account.sessionVersion ?? 0)) {
         return NextResponse.json({ message: "Invalid session." }, { status: 401 });

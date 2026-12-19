@@ -61,6 +61,7 @@ const userSchema = new mongoose.Schema<IUser>(
         ratings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Rating" }],
         refreshToken: { type: String, default: null },
         sessionVersion: { type: Number, default: 0, select: false },
+        deactivatedAt: { type: Date, default: null, select: false },
         passwordReset: { type: passwordResetSchema, select: false },
     },
     { timestamps: { createdAt: true, updatedAt: false } }

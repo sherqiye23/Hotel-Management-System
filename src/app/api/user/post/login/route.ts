@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     try {
         const { email, password, rememberMe } = await loginSchema.validate(await request.json());
         await connect();
-        const account = await User.findOne({ email }).select("+sessionVersion");
+        const account = await User.findOne({ email, deactivatedAt: null }).select("+sessionVersion");
         const matches = await bcrypt.compare(password, account?.password ?? dummyPasswordHash);
         if (!account?.password || !matches) {
             return NextResponse.json({ message: "Email or password is incorrect." }, { status: 401 });
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
         let refreshToken: string | undefined;
         if (rememberMe) {
             refreshToken = randomBytes(32).toString("hex");
-            const saved = await User.updateOne({ _id: account._id, password: account.password }, { $set: { refreshToken } });
+            const saved = await User.updateOne({ _id: account._id, password: account.password, deactivatedAt: null }, { $set: { refreshToken } });
             if (!saved.matchedCount) {
                 return NextResponse.json({ message: "Credentials changed. Sign in again." }, { status: 401 });
             }

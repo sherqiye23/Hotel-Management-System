@@ -61,7 +61,7 @@ export default function UserReservations({ reservations }: { reservations: IRese
                         <li key={id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h3 className="text-lg font-semibold text-gray-900">
-                                    {reservation.roomId?.slug ? (
+                                    {reservation.roomId?.slug && !reservation.roomId.isSoftDeleted ? (
                                         <Link href={"/rooms/" + encodeURIComponent(reservation.roomId.slug)} className="hover:underline">{roomName}</Link>
                                     ) : roomName}
                                 </h3>

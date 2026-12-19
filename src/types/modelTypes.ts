@@ -63,6 +63,30 @@ export interface RoomBookingSlot {
 
 export type RefundStatus = "pending" | "succeeded" | "failed";
 
+export type FrontDeskPaymentMethod = "cash" | "card_terminal";
+export type FrontDeskAction = "record-payment" | "check-in" | "check-out";
+export type FrontDeskOperation =
+    | { action: "record-payment"; method: FrontDeskPaymentMethod }
+    | { action: "check-in" | "check-out" };
+
+interface FrontDeskEvent {
+    at: Date;
+    adminId: mongoose.Types.ObjectId;
+}
+
+export interface FrontDeskRecord {
+    balancePayment?: FrontDeskEvent & { amountCents: number; method: FrontDeskPaymentMethod };
+    checkIn?: FrontDeskEvent;
+    checkOut?: FrontDeskEvent;
+}
+
+export interface FrontDeskSummary {
+    balanceDue: number;
+    balancePayment: { amount: number; method: FrontDeskPaymentMethod; at: string } | null;
+    checkedInAt: string | null;
+    checkedOutAt: string | null;
+}
+
 export interface ReservationAvailability {
     startReservedTime: string;
     endReservedTime: string;
@@ -87,6 +111,8 @@ export interface AdminReservation {
     remainingAmount: number;
     paymentStarted: boolean;
     canCancel: boolean;
+    frontDesk: FrontDeskSummary | null;
+    frontDeskActions: FrontDeskAction[];
     refundAction: "cancel" | "retry" | null;
     cancellationReason?: string;
 }
@@ -116,6 +142,7 @@ export interface IReservation extends Document {
     depositPaid: number;
     remainingAmount: number;
     createdAt: Date;
+    frontDesk?: FrontDeskRecord;
     managedHold?: boolean;
     paymentStartedAt?: Date;
     stripePaymentIntentId?: string;

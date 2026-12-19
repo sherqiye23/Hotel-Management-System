@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import User from "@/src/models/userModel";
+import { summarizeFrontDesk } from "@/src/lib/frontDesk";
 import { handleError } from "@/src/utils/errorHandler";
 import getAuthorizedUser from "@/src/utils/getAuthorizedUser";
 import type { IReservationContextType, UserInfoContextType } from "@/src/types/contextTypes";
 import type { IReservation } from "@/src/types/modelTypes";
 
 type ProfileRecord = Omit<UserInfoContextType, "password" | "reservedRooms"> & {
-    reservedRooms?: (IReservationContextType & Pick<IReservation, "adminCancellation">)[];
+    reservedRooms?: (Omit<IReservationContextType, "frontDesk"> & Pick<IReservation, "adminCancellation" | "frontDesk">)[];
 };
 
 export async function GET(request: NextRequest) {
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
             .populate({
                 path: "reservedRooms",
                 match: { userId: payload.id },
-                select: "+refundStatus +adminCancellation",
+                select: "+refundStatus +adminCancellation +frontDesk",
                 populate: {
                     path: "roomId",
                     model: "Room"
@@ -44,9 +45,10 @@ export async function GET(request: NextRequest) {
 
         if (!user) return NextResponse.json({ message: 'User not found' }, { status: 404 });
 
-        const reservedRooms = (user.reservedRooms ?? []).map(({ adminCancellation, ...reservation }) => ({
+        const reservedRooms = (user.reservedRooms ?? []).map(({ adminCancellation, frontDesk, ...reservation }) => ({
             ...reservation,
             cancellationReason: reservation.status === "cancelled" ? adminCancellation?.reason : undefined,
+            frontDesk: reservation.status === "confirmed" ? summarizeFrontDesk({ frontDesk, remainingAmount: reservation.remainingAmount }) : undefined,
         }));
         return NextResponse.json({ ...user, reservedRooms }, { headers: { "Cache-Control": "no-store" } });
     } catch (error: unknown) {

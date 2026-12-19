@@ -81,7 +81,7 @@
                     "User"
                 ],
                 "summary": "Get current user info",
-                "description": "Returns the current profile and owned reservations, including any recorded cancellation reasons.",
+                "description": "Returns the current profile and owned reservations, including any recorded cancellation reasons. Confirmed reservations include a reception summary without staff identifiers.",
                 "responses": {
                     "200": {
                         "description": "User found",
@@ -2040,7 +2040,7 @@
                     "Reservation"
                 ],
                 "summary": "Cancel an upcoming paid reservation and refund the full deposit",
-                "description": "An administrator must supply a reason for the initial cancellation. The same endpoint can retry an unfinished refund submission. Already-submitted refunds are reused.",
+                "description": "An administrator must supply a reason for the initial cancellation. The same endpoint can retry an unfinished refund submission. Already-submitted refunds are reused. A stay with recorded reception activity cannot start this cancellation operation.",
                 "security": [
                     {
                         "accessToken": []
@@ -2364,6 +2364,116 @@
                     }
                 }
             }
+        },
+        "/api/reservation/patch/front-desk/{id}": {
+            "patch": {
+                "tags": [
+                    "Reservation"
+                ],
+                "summary": "Record a reception payment, check-in or check-out",
+                "security": [
+                    {
+                        "accessToken": []
+                    }
+                ],
+                "description": "Records a full balance payment received at reception. Check-in opens at the scheduled arrival time. Check-out requires check-in and a settled balance.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[a-fA-F0-9]{24}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "action": {
+                                                "type": "string",
+                                                "const": "record-payment"
+                                            },
+                                            "method": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "cash",
+                                                    "card_terminal"
+                                                ]
+                                            }
+                                        },
+                                        "required": [
+                                            "action",
+                                            "method"
+                                        ]
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "action": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "check-in",
+                                                    "check-out"
+                                                ]
+                                            }
+                                        },
+                                        "required": [
+                                            "action"
+                                        ]
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Operation recorded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "frontDesk": {
+                                            "$ref": "#/components/schemas/FrontDeskSummary"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "frontDesk"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid reservation ID or operation"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Administrator access required"
+                    },
+                    "404": {
+                        "description": "Reservation not found"
+                    },
+                    "409": {
+                        "description": "Operation conflicts with the current reservation state"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -2504,6 +2614,27 @@
                     "cancellationReason": {
                         "type": "string",
                         "description": "Reason recorded by the administrator and shown to the reservation owner."
+                    },
+                    "frontDesk": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/FrontDeskSummary"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "frontDeskActions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "record-payment",
+                                "check-in",
+                                "check-out"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -2517,7 +2648,66 @@
                     "remainingAmount",
                     "paymentStarted",
                     "canCancel",
-                    "refundAction"
+                    "refundAction",
+                    "frontDesk",
+                    "frontDeskActions"
+                ]
+            },
+            "FrontDeskSummary": {
+                "type": "object",
+                "properties": {
+                    "balanceDue": {
+                        "type": "number",
+                        "description": "USD"
+                    },
+                    "balancePayment": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "amount": {
+                                "type": "number",
+                                "description": "USD"
+                            },
+                            "method": {
+                                "type": "string",
+                                "enum": [
+                                    "cash",
+                                    "card_terminal"
+                                ]
+                            },
+                            "at": {
+                                "type": "string",
+                                "format": "date-time"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "method",
+                            "at"
+                        ]
+                    },
+                    "checkedInAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "checkedOutAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "balanceDue",
+                    "balancePayment",
+                    "checkedInAt",
+                    "checkedOutAt"
                 ]
             }
         },

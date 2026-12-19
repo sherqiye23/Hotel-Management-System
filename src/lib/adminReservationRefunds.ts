@@ -5,10 +5,10 @@ import Room from "@/src/models/roomModel";
 import type { AdminReservation, IReservation, RefundStatus } from "@/src/types/modelTypes";
 import { bookingPaymentSource, recordReservationRefund, ReservationError } from "@/src/lib/reservations";
 
-const refundFields = "+stripePaymentIntentId +stripeRefundId +refundStatus +adminCancellation";
+const refundFields = "+stripePaymentIntentId +stripeRefundId +refundStatus +adminCancellation +frontDesk";
 type RefundEligibility = Pick<IReservation,
     "isSoftDeleted" | "status" | "stripePaymentIntentId" | "stripeRefundId" | "refundStatus" |
-    "adminCancellation" | "depositPaid" | "startReservedTime"
+    "adminCancellation" | "depositPaid" | "startReservedTime" | "frontDesk"
 >;
 
 export function adminRefundAction(reservation: RefundEligibility): AdminReservation["refundAction"] {
@@ -16,6 +16,7 @@ export function adminRefundAction(reservation: RefundEligibility): AdminReservat
     if (reservation.status === "cancelled" && reservation.adminCancellation &&
         reservation.refundStatus === "pending" && !reservation.stripeRefundId) return "retry";
     if (reservation.status === "confirmed" && !reservation.refundStatus && !reservation.stripeRefundId &&
+        !reservation.frontDesk?.balancePayment && !reservation.frontDesk?.checkIn && !reservation.frontDesk?.checkOut &&
         reservation.depositPaid > 0 && reservation.startReservedTime > new Date()) return "cancel";
     return null;
 }
@@ -64,6 +65,9 @@ export async function cancelPaidReservation(stripe: Stripe, id: string, adminId:
 
     const action = adminRefundAction(reservation);
     if (!action || !reservation.stripePaymentIntentId) {
+        if (reservation.frontDesk?.balancePayment || reservation.frontDesk?.checkIn || reservation.frontDesk?.checkOut) {
+            throw new ReservationError("Reception activity has already been recorded for this reservation.", 409);
+        }
         throw new ReservationError("Only upcoming reservations with a confirmed Stripe deposit can be cancelled here.", 409);
     }
     if (action === "cancel" && !reason) {
@@ -92,6 +96,9 @@ export async function cancelPaidReservation(stripe: Stripe, id: string, adminId:
         adminCancellation: { $exists: false },
         stripeRefundId: { $exists: false },
         refundStatus: { $exists: false },
+        "frontDesk.balancePayment": null,
+        "frontDesk.checkIn": null,
+        "frontDesk.checkOut": null,
     }, {
         $set: {
             status: "cancelled",

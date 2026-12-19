@@ -1,4 +1,4 @@
-import type { AdminReservation, RefundStatus, ReservationPaymentStatus } from "@/src/types/modelTypes";
+import type { AdminReservation, FrontDeskOperation, FrontDeskSummary, RefundStatus, ReservationPaymentStatus } from "@/src/types/modelTypes";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
 export type RoomHold = { reservationId: string; depositPaid: number; expiresAt: string };
@@ -7,6 +7,7 @@ const baseQuery = fetchBaseQuery({ baseUrl: "/api/" });
 const sessionEndpoints = new Set([
     "postReservation", "createPaymentIntent", "getByIdReservation",
     "getAllReservation", "getAllSoftDeletedReservation", "softDeleteReservation", "cancelAndRefundReservation",
+    "updateFrontDesk",
 ]);
 
 export const reservationApi = createApi({
@@ -60,11 +61,19 @@ export const reservationApi = createApi({
             }),
             invalidatesTags: (_result, error) => !error || error.status === 409 || error.status === 502 ? ["Reservation"] : [],
         }),
+        updateFrontDesk: builder.mutation<{ message: string; frontDesk: FrontDeskSummary }, { id: string; operation: FrontDeskOperation }>({
+            query: ({ id, operation }) => ({
+                url: "reservation/patch/front-desk/" + id,
+                method: "PATCH",
+                body: operation,
+            }),
+            invalidatesTags: (_result, error) => !error || error.status === 409 ? ["Reservation"] : [],
+        }),
     }),
 });
 
 export const {
     useGetAllReservationQuery, useGetAllSoftDeletedReservationQuery, useGetByIdReservationQuery,
     usePostReservationMutation, useCreatePaymentIntentMutation, useDeleteReservationMutation, useSoftDeleteReservationMutation,
-    useCancelAndRefundReservationMutation,
+    useCancelAndRefundReservationMutation, useUpdateFrontDeskMutation,
 } = reservationApi;

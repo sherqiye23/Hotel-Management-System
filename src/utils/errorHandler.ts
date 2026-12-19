@@ -17,7 +17,7 @@ export function handleError(error: unknown) {
         typeof error === "object" &&
         error !== null &&
         "code" in error &&
-        (error as any).code === 11000
+        error.code === 11000
     ) {
         return NextResponse.json(
             { message: "Duplicate key error", success: false },
